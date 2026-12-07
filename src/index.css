@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope", "Inter", system-ui, sans-serif;
+  --color-fin-bg: #F7F9FC;
+  --color-fin-card: #FFFFFF;
+  --color-fin-green: #167D5A;
+  --color-fin-green-hover: #126649;
+  --color-fin-accent: #E4F4EB;
+  --color-fin-ink: #172B25;
+  --color-fin-muted: #64748B;
+  --color-fin-border: #E5EAE7;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #172B25;
+    background-color: #F7F9FC;
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    color: #E8F0ED;
+    background-color: #0B1210;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Print styling for Financial Reports PDF export */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #172B25 !important;
+  }
+  .print-area {
+    box-shadow: none !important;
+    border-color: #E5EAE7 !important;
+  }
+}
