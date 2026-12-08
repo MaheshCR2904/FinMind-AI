@@ -1,5 +1,8 @@
-import apiClient, { USE_LIVE_BACKEND } from './apiClient';
+import apiClient from './apiClient';
 import { formatCurrency } from '../utils/formatters';
+
+// Phase 6 GenAI proxy flag (enable once Flask /api/ai/* routes are implemented)
+const USE_LIVE_AI_BACKEND = false;
 
 /**
  * AI Service Layer
@@ -9,7 +12,7 @@ import { formatCurrency } from '../utils/formatters';
  */
 export const aiService = {
   async generateChatReply({ prompt, summary, categoryTotals, savingsGoal, currency = 'INR' }) {
-    if (USE_LIVE_BACKEND) {
+    if (USE_LIVE_AI_BACKEND) {
       const { data } = await apiClient.post('/ai/chat', {
         prompt,
         context: { summary, categoryTotals, savingsGoal },
@@ -60,7 +63,7 @@ export const aiService = {
   },
 
   async explainScenario({ result, currency = 'INR' }) {
-    if (USE_LIVE_BACKEND) {
+    if (USE_LIVE_AI_BACKEND) {
       const { data } = await apiClient.post('/ai/explain-scenario', { result });
       return { explanation: data.explanation, source: 'live-llm' };
     }
@@ -83,7 +86,7 @@ export const aiService = {
   },
 
   async explainDigitalTwin({ twin, currency = 'INR' }) {
-    if (USE_LIVE_BACKEND) {
+    if (USE_LIVE_AI_BACKEND) {
       const { data } = await apiClient.post('/ai/explain-twin', { twin });
       return { explanation: data.explanation, source: 'live-llm' };
     }

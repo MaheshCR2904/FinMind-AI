@@ -4,6 +4,7 @@ import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import BrandLogo from '../../components/common/BrandLogo';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { useApp } from '../../context/AppContext';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 
 export default function RegisterPage() {
   const { register } = useApp();
@@ -31,8 +32,12 @@ export default function RegisterPage() {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) {
+      setError('Password must include uppercase, lowercase, and at least one number.');
       return;
     }
     if (password !== confirmPassword) {
@@ -43,8 +48,20 @@ export default function RegisterPage() {
     try {
       setLoading(true);
       await register({ fullName, email: email.trim(), password });
-      setSuccess('Account created! Preparing your FinMind AI workspace...');
-      setTimeout(() => navigate('/dashboard'), 500);
+      if (USE_LIVE_BACKEND) {
+        setSuccess('Account created successfully! Redirecting to sign in...');
+        setTimeout(() => {
+          navigate('/login', {
+            state: {
+              email: email.trim(),
+              registeredMessage: 'Account created successfully! Please sign in.',
+            },
+          });
+        }, 450);
+      } else {
+        setSuccess('Account created! Preparing your FinMind AI workspace...');
+        setTimeout(() => navigate('/dashboard'), 500);
+      }
     } catch (err) {
       setError(err.message || 'Registration failed.');
     } finally {
@@ -118,7 +135,7 @@ export default function RegisterPage() {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
+                placeholder="Min 8 chars (A-Z, a-z, 0-9)"
                 className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC]/60 dark:bg-slate-800 px-3.5 py-2.5 pr-10 text-sm text-[#172B25] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#167D5A]/30 focus:border-[#167D5A]"
               />
               <button

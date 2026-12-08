@@ -2,9 +2,13 @@ import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+// Run component integration tests in offline prototype mode by default
+vi.stubEnv('VITE_API_BASE_URL', '');
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 // Polyfill ResizeObserver for Recharts ResponsiveContainer

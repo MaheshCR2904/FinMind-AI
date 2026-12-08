@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
-import { EXPENSE_CATEGORIES } from '../../utils/financialCalculations';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/financialCalculations';
 
 export default function TransactionModal({
   isOpen,
@@ -10,12 +10,14 @@ export default function TransactionModal({
   initialData = null,
   defaultType = 'expense',
 }) {
+  const todayIso = new Date().toISOString().slice(0, 10);
+
   const [form, setForm] = useState({
     title: '',
     amount: '',
     type: defaultType,
-    category: 'Food',
-    date: '2026-12-07',
+    category: defaultType === 'income' ? 'Salary' : 'Food',
+    date: todayIso,
     paymentMethod: 'UPI',
     notes: '',
   });
@@ -28,23 +30,23 @@ export default function TransactionModal({
         amount: String(initialData.amount || ''),
         type: initialData.type || 'expense',
         category: initialData.category || 'Food',
-        date: initialData.date || '2026-12-07',
+        date: initialData.date || todayIso,
         paymentMethod: initialData.paymentMethod || 'UPI',
-        notes: initialData.notes || '',
+        notes: initialData.notes || initialData.description || '',
       });
     } else {
       setForm({
         title: '',
         amount: '',
         type: defaultType,
-        category: defaultType === 'income' ? 'Other' : 'Food',
-        date: '2026-12-07',
+        category: defaultType === 'income' ? 'Salary' : 'Food',
+        date: todayIso,
         paymentMethod: defaultType === 'income' ? 'NEFT Bank Transfer' : 'UPI',
         notes: '',
       });
     }
     setError('');
-  }, [initialData, defaultType, isOpen]);
+  }, [initialData, defaultType, isOpen, todayIso]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -116,7 +118,13 @@ export default function TransactionModal({
               <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F7F9FC] dark:bg-slate-800 border border-[#E5EAE7] dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setForm((f) => ({ ...f, type: 'expense' }))}
+                  onClick={() =>
+                    setForm((f) => ({
+                      ...f,
+                      type: 'expense',
+                      category: EXPENSE_CATEGORIES.includes(f.category) ? f.category : 'Food',
+                    }))
+                  }
                   className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     form.type === 'expense'
                       ? 'bg-white dark:bg-slate-900 text-[#172B25] dark:text-slate-100 shadow-sm'
@@ -128,7 +136,13 @@ export default function TransactionModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setForm((f) => ({ ...f, type: 'income' }))}
+                  onClick={() =>
+                    setForm((f) => ({
+                      ...f,
+                      type: 'income',
+                      category: INCOME_CATEGORIES.includes(f.category) ? f.category : 'Salary',
+                    }))
+                  }
                   className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     form.type === 'income'
                       ? 'bg-white dark:bg-slate-900 text-[#167D5A] dark:text-emerald-400 shadow-sm'
@@ -189,7 +203,7 @@ export default function TransactionModal({
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                     className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC]/60 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-[#172B25] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#167D5A]/30 focus:border-[#167D5A]"
                   >
-                    {EXPENSE_CATEGORIES.map((cat) => (
+                    {(form.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((cat) => (
                       <option key={cat} value={cat}>
                         {cat}
                       </option>

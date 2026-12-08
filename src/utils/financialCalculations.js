@@ -1,5 +1,15 @@
+export const INCOME_CATEGORIES = [
+  'Salary',
+  'Freelancing',
+  'Business',
+  'Investments',
+  'Other Income',
+  'Other',
+];
+
 export const EXPENSE_CATEGORIES = [
   'Food',
+  'Transportation',
   'Travel',
   'Shopping',
   'Education',
@@ -8,11 +18,18 @@ export const EXPENSE_CATEGORIES = [
   'Healthcare',
   'Entertainment',
   'Savings',
+  'Other Expenses',
   'Other',
 ];
 
 export const CATEGORY_COLORS = {
+  Salary: '#167D5A',
+  Freelancing: '#0EA5E9',
+  Business: '#6366F1',
+  Investments: '#10B981',
+  'Other Income': '#64748B',
   Food: '#167D5A',
+  Transportation: '#0284C7',
   Travel: '#0EA5E9',
   Shopping: '#F59E0B',
   Education: '#6366F1',
@@ -21,6 +38,7 @@ export const CATEGORY_COLORS = {
   Healthcare: '#EF4444',
   Entertainment: '#EC4899',
   Savings: '#10B981',
+  'Other Expenses': '#64748B',
   Other: '#64748B',
 };
 

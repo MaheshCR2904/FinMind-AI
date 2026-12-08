@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_USER,
   INITIAL_AI_THREADS,
@@ -9,10 +9,13 @@ import {
 import {
   authService,
   digitalTwinService,
+  profileService,
+  savingsGoalsService,
   settingsService,
   simulatorService,
   transactionService,
 } from '../services/financeService';
+import { setAuthExpiredHandler, tokenStorage, USE_LIVE_BACKEND } from '../services/apiClient';
 import {
   buildMonthlyTrendSeries,
   calculateDigitalTwinState,
@@ -25,29 +28,93 @@ const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   // Theme state (Light primary, optional Dark)
-  const [theme, setTheme] = useState(() => localStorage.getItem('finmind_theme') || 'light');
+  const [theme, setThemeState] = useState(() => localStorage.getItem('finmind_theme') || 'light');
 
-  // Auth state (auto-provision demo user if already logged in, or allow 1-click demo login)
+  // Auth state verified via /api/auth/me on mount when live backend is active
   const [user, setUser] = useState(() => authService.getStoredUser() || DEFAULT_USER);
-  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(localStorage.getItem('finmind_auth_token')));
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(tokenStorage.getAccessToken()));
+  const [authLoading, setAuthLoading] = useState(() =>
+    Boolean(USE_LIVE_BACKEND && tokenStorage.getAccessToken())
+  );
 
   // Core Financial State
   const [transactions, setTransactions] = useState([]);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
-  const [twinProfile, setTwinProfile] = useState(() => digitalTwinService.getInitialProfile());
-  const [savingsGoal, setSavingsGoal] = useState(() => settingsService.getSavingsGoal());
-  const [savedScenarios, setSavedScenarios] = useState(() => simulatorService.getSavedScenarios());
-  const [settings, setSettings] = useState(() => settingsService.getSettings());
-  const [documents, setDocuments] = useState(SAMPLE_DOCUMENTS);
-  const [aiThreads, setAiThreads] = useState(INITIAL_AI_THREADS);
-  const [activeThreadId, setActiveThreadId] = useState(INITIAL_AI_THREADS[0].id);
-  const [upcomingPayments, setUpcomingPayments] = useState(UPCOMING_PAYMENTS);
+  const loadedUserIdRef = useRef(null);
 
-  // Quick Floating Assistant drawer state
+  const [savingsGoalsList, setSavingsGoalsList] = useState([]);
+  const [savingsGoalsSummary, setSavingsGoalsSummary] = useState({
+    total_target: 0,
+    total_saved: 0,
+    remaining_amount: 0,
+    overall_progress_pct: 0,
+    active_count: 0,
+    completed_count: 0,
+  });
+
+  const [financialProfile, setFinancialProfile] = useState({
+    monthly_income: 0,
+    monthly_budget: 0,
+    available_budget: 0,
+    currency: 'INR',
+  });
+
+  const [twinProfile, setTwinProfile] = useState(() => digitalTwinService.getInitialProfile(user?.id));
+  const [savingsGoal, setSavingsGoal] = useState(() => settingsService.getSavingsGoal(user?.id));
+  const [savedScenarios, setSavedScenarios] = useState(() => simulatorService.getSavedScenarios(user?.id));
+  const [settings, setSettings] = useState(() => settingsService.getSettings(user?.id));
+  const [documents, setDocuments] = useState(() => settingsService.getDocuments(user?.id));
+  const [aiThreads, setAiThreads] = useState(() => settingsService.getAiThreads(user?.id, user?.name));
+  const [activeThreadId, setActiveThreadId] = useState(() => aiThreads[0]?.id || 'thread_1');
+  const [upcomingPayments, setUpcomingPayments] = useState(() => settingsService.getUpcomingPayments(user?.id));
+
   const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false);
-
-  // Global search query for top navbar
   const [globalSearch, setGlobalSearch] = useState('');
+
+  // Verify JWT session on initial mount / page refresh
+  useEffect(() => {
+    setAuthExpiredHandler(() => {
+      setIsAuthenticated(false);
+      setUser(DEFAULT_USER);
+    });
+
+    if (!USE_LIVE_BACKEND) {
+      setAuthLoading(false);
+      return;
+    }
+
+    const token = tokenStorage.getAccessToken();
+    if (!token) {
+      setIsAuthenticated(false);
+      setAuthLoading(false);
+      return;
+    }
+
+    let active = true;
+    setAuthLoading(true);
+    authService
+      .fetchMe()
+      .then((verifiedUser) => {
+        if (active && verifiedUser) {
+          setUser(verifiedUser);
+          setIsAuthenticated(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          tokenStorage.clearTokens();
+          setIsAuthenticated(false);
+          setUser(DEFAULT_USER);
+        }
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Apply theme class on root <html>
   useEffect(() => {
@@ -60,39 +127,146 @@ export function AppProvider({ children }) {
     localStorage.setItem('finmind_theme', theme);
   }, [theme]);
 
-  // Initial data load via service layer
+  // Load user-scoped financial data (MongoDB in live mode, scoped localStorage in prototype mode)
   useEffect(() => {
+    if (authLoading) return;
+    if (USE_LIVE_BACKEND && !isAuthenticated) {
+      loadedUserIdRef.current = null;
+      setTransactions([]);
+      setSavingsGoalsList([]);
+      setLoadingTransactions(false);
+      return;
+    }
+
     let active = true;
+    const uid = user?.id;
     setLoadingTransactions(true);
-    transactionService.list().then((list) => {
-      if (active) {
-        setTransactions(list);
-        setLoadingTransactions(false);
-      }
-    });
+    setSavedScenarios(simulatorService.getSavedScenarios(uid));
+    setDocuments(settingsService.getDocuments(uid));
+    const threads = settingsService.getAiThreads(uid, user?.name);
+    setAiThreads(threads);
+    setActiveThreadId(threads[0]?.id || 'thread_1');
+    setUpcomingPayments(settingsService.getUpcomingPayments(uid));
+
+    if (USE_LIVE_BACKEND) {
+      Promise.all([
+        transactionService.list(uid),
+        savingsGoalsService.list(uid),
+        profileService.fetch(uid),
+        settingsService.fetch(uid),
+      ])
+        .then(([txList, goalsRes, prof, remoteSettings]) => {
+          if (!active) return;
+          loadedUserIdRef.current = uid;
+          setTransactions(txList);
+          setSavingsGoalsList(goalsRes.goals || []);
+          setSavingsGoalsSummary(goalsRes.summary || {});
+          setFinancialProfile(prof || { monthly_income: 0, monthly_budget: 0, available_budget: 0, currency: 'INR' });
+          setTwinProfile({
+            monthlyIncome: prof?.monthly_income ?? 0,
+            monthlyBudget: prof?.monthly_budget ?? 0,
+            essentialExpenses: prof?.essential_expenses ?? 0,
+            discretionaryExpenses: prof?.discretionary_expenses ?? 0,
+            financialCommitments: prof?.financial_commitments ?? 0,
+            monthlySavingsAllocation: prof?.monthly_savings_allocation ?? 0,
+            savingsGoalTarget: goalsRes.summary?.total_target ?? 0,
+            existingSavings: prof?.existing_savings ?? 0,
+          });
+          setSavingsGoal({
+            monthlyTarget: goalsRes.summary?.total_target || 0,
+            monthlyAllocated: goalsRes.summary?.total_saved || 0,
+            existingSavings: prof?.existing_savings || goalsRes.summary?.total_saved || 0,
+            goalName: goalsRes.goals?.[0]?.name || 'Personal Savings Goal',
+            targetCorpus: goalsRes.summary?.total_target || 100000,
+          });
+          if (remoteSettings) {
+            setSettings((prev) => ({
+              ...prev,
+              ...remoteSettings,
+              emailAlerts: remoteSettings.notifications ?? prev.emailAlerts,
+            }));
+            if (remoteSettings.theme === 'light' || remoteSettings.theme === 'dark') {
+              setThemeState(remoteSettings.theme);
+            }
+          }
+          setLoadingTransactions(false);
+        })
+        .catch(() => {
+          if (active) setLoadingTransactions(false);
+        });
+    } else {
+      setTwinProfile(digitalTwinService.getInitialProfile(uid));
+      setSavingsGoal(settingsService.getSavingsGoal(uid));
+      setSettings(settingsService.getSettings(uid));
+
+      Promise.all([transactionService.list(uid), savingsGoalsService.list(uid)]).then(
+        ([list, goalsRes]) => {
+          if (active) {
+            loadedUserIdRef.current = uid;
+            setTransactions(list);
+            setSavingsGoalsList(goalsRes.goals || []);
+            setSavingsGoalsSummary(goalsRes.summary || {});
+            setLoadingTransactions(false);
+          }
+        }
+      );
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id, user?.name, isAuthenticated, authLoading]);
 
-  // Persist transactions whenever changed (after initial load)
+  // Persist user-scoped prototype caches only in offline mode
   useEffect(() => {
-    if (!loadingTransactions) {
-      transactionService.saveAll(transactions);
+    if (!USE_LIVE_BACKEND && !loadingTransactions && loadedUserIdRef.current === user?.id) {
+      transactionService.saveAll(transactions, user?.id);
     }
-  }, [transactions, loadingTransactions]);
+  }, [transactions, loadingTransactions, user?.id]);
 
-  // Derived deterministic metrics for current month (2026-12)
-  const currentMonthKey = '2026-12';
+  useEffect(() => {
+    if (!loadingTransactions && loadedUserIdRef.current === user?.id) {
+      settingsService.saveDocuments(documents, user?.id);
+    }
+  }, [documents, loadingTransactions, user?.id]);
+
+  useEffect(() => {
+    if (!loadingTransactions && loadedUserIdRef.current === user?.id) {
+      settingsService.saveAiThreads(aiThreads, user?.id);
+    }
+  }, [aiThreads, loadingTransactions, user?.id]);
+
+  // Derived deterministic metrics
+  const currentMonthKey = USE_LIVE_BACKEND ? new Date().toISOString().slice(0, 7) : '2026-12';
+  const prevMonthKey = useMemo(() => {
+    const [y, m] = currentMonthKey.split('-').map(Number);
+    const prevDate = new Date(y, m - 2, 1);
+    return `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+  }, [currentMonthKey]);
+
   const currentSummary = useMemo(
     () => calculateMonthlySummary(transactions, currentMonthKey),
-    [transactions]
+    [transactions, currentMonthKey]
   );
 
   const prevSummary = useMemo(
-    () => calculateMonthlySummary(transactions, '2026-11'),
-    [transactions]
+    () => calculateMonthlySummary(transactions, prevMonthKey),
+    [transactions, prevMonthKey]
   );
+
+  const overallTotals = useMemo(() => {
+    const totalIncome = transactions
+      .filter((t) => t.type === 'income')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const totalExpenses = transactions
+      .filter((t) => t.type === 'expense')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    return {
+      totalIncome,
+      totalExpenses,
+      availableBalance: totalIncome - totalExpenses,
+    };
+  }, [transactions]);
 
   const trendSeries = useMemo(
     () => buildMonthlyTrendSeries(transactions, MONTHS_TIMELINE),
@@ -116,12 +290,22 @@ export function AppProvider({ children }) {
     return Math.round(((curr - prev) / prev) * 100);
   }, [currentSummary, prevSummary]);
 
-  // Currency formatter bound to user's selected currency
   const formatMoney = (amountInInr, options) =>
     formatCurrency(amountInInr, settings.currency || 'INR', options);
 
   // Actions
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  const setTheme = (nextTheme) => {
+    setThemeState(nextTheme);
+    setSettings((prev) => {
+      const merged = { ...prev, theme: nextTheme };
+      if (!USE_LIVE_BACKEND || isAuthenticated) {
+        settingsService.saveSettings(merged, user?.id).catch(() => {});
+      }
+      return merged;
+    });
+  };
+
+  const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
 
   const login = async (credentials) => {
     const res = await authService.login(credentials);
@@ -132,8 +316,10 @@ export function AppProvider({ children }) {
 
   const register = async (payload) => {
     const res = await authService.register(payload);
-    setUser(res.user);
-    setIsAuthenticated(true);
+    if (!USE_LIVE_BACKEND && res?.user) {
+      setUser(res.user);
+      setIsAuthenticated(true);
+    }
     return res;
   };
 
@@ -141,9 +327,14 @@ export function AppProvider({ children }) {
     return login({ email: DEFAULT_USER.email, password: 'demo-password' });
   };
 
-  const logout = () => {
-    authService.logout();
+  const logout = async () => {
+    await authService.logout();
     setIsAuthenticated(false);
+    setUser(DEFAULT_USER);
+  };
+
+  const changePassword = async (payload) => {
+    return authService.changePassword(payload);
   };
 
   const addTransaction = async (tx) => {
@@ -159,8 +350,9 @@ export function AppProvider({ children }) {
   };
 
   const updateTransaction = async (id, patch) => {
-    await transactionService.update(id, patch);
-    setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    const updated = await transactionService.update(id, patch);
+    setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, ...updated } : t)));
+    return updated;
   };
 
   const deleteTransaction = async (id) => {
@@ -168,32 +360,89 @@ export function AppProvider({ children }) {
     setTransactions((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const refreshSavingsGoals = async () => {
+    const res = await savingsGoalsService.list(user?.id);
+    setSavingsGoalsList(res.goals || []);
+    setSavingsGoalsSummary(res.summary || {});
+    setSavingsGoal((prev) => ({
+      ...prev,
+      monthlyTarget: res.summary?.total_target || 0,
+      monthlyAllocated: res.summary?.total_saved || 0,
+      existingSavings: res.summary?.total_saved || prev.existingSavings || 0,
+      goalName: res.goals?.[0]?.name || prev.goalName,
+      targetCorpus: res.summary?.total_target || prev.targetCorpus,
+    }));
+    return res;
+  };
+
+  const createSavingsGoalItem = async (payload) => {
+    const goal = await savingsGoalsService.create(payload, user?.id);
+    await refreshSavingsGoals();
+    return goal;
+  };
+
+  const updateSavingsGoalItem = async (id, patch) => {
+    const goal = await savingsGoalsService.update(id, patch, user?.id);
+    await refreshSavingsGoals();
+    return goal;
+  };
+
+  const deleteSavingsGoalItem = async (id) => {
+    await savingsGoalsService.remove(id, user?.id);
+    await refreshSavingsGoals();
+  };
+
+  const updateFinancialProfile = async (payload) => {
+    const updated = await profileService.update(payload, user?.id);
+    setFinancialProfile((prev) => ({ ...prev, ...updated }));
+    if (updated) {
+      setTwinProfile((prev) => ({
+        ...prev,
+        monthlyIncome: updated.monthly_income ?? prev.monthlyIncome,
+        monthlyBudget: updated.monthly_budget ?? prev.monthlyBudget,
+        essentialExpenses: updated.essential_expenses ?? prev.essentialExpenses,
+        discretionaryExpenses: updated.discretionary_expenses ?? prev.discretionaryExpenses,
+        financialCommitments: updated.financial_commitments ?? prev.financialCommitments,
+        monthlySavingsAllocation: updated.monthly_savings_allocation ?? prev.monthlySavingsAllocation,
+        existingSavings: updated.existing_savings ?? prev.existingSavings,
+      }));
+    }
+    return updated;
+  };
+
   const updateTwinProfile = async (nextProfile) => {
     setTwinProfile(nextProfile);
-    await digitalTwinService.saveProfile(nextProfile);
+    const saved = await digitalTwinService.saveProfile(nextProfile, user?.id);
+    if (USE_LIVE_BACKEND && saved) {
+      setFinancialProfile((prev) => ({ ...prev, ...saved }));
+    }
   };
 
   const updateSavingsGoal = (nextGoal) => {
     setSavingsGoal(nextGoal);
-    settingsService.saveSavingsGoal(nextGoal);
+    settingsService.saveSavingsGoal(nextGoal, user?.id);
   };
 
   const addSavedScenario = async (scenario) => {
     const next = [scenario, ...savedScenarios];
     setSavedScenarios(next);
-    await simulatorService.saveScenarios(next);
+    await simulatorService.saveScenarios(next, user?.id);
   };
 
   const deleteSavedScenario = async (id) => {
     const next = savedScenarios.filter((s) => s.id !== id);
     setSavedScenarios(next);
-    await simulatorService.saveScenarios(next);
+    await simulatorService.saveScenarios(next, user?.id);
   };
 
   const updateSettings = async (patch) => {
-    const next = { ...settings, ...patch };
+    const next = { ...settings, ...patch, theme: patch.theme || theme };
     setSettings(next);
-    await settingsService.saveSettings(next);
+    if (patch.theme === 'light' || patch.theme === 'dark') {
+      setThemeState(patch.theme);
+    }
+    const saved = await settingsService.saveSettings(next, user?.id);
+    return saved;
   };
 
   const updateUserProfile = (patch) => {
@@ -209,10 +458,12 @@ export function AppProvider({ children }) {
     user,
     updateUserProfile,
     isAuthenticated,
+    authLoading,
     login,
     register,
     loginDemo,
     logout,
+    changePassword,
     transactions,
     loadingTransactions,
     addTransaction,
@@ -221,13 +472,21 @@ export function AppProvider({ children }) {
     deleteTransaction,
     currentSummary,
     prevSummary,
+    overallTotals,
     shoppingDeltaPct,
     trendSeries,
+    financialProfile,
+    updateFinancialProfile,
     twinProfile,
     updateTwinProfile,
     digitalTwinState,
     savingsGoal,
     updateSavingsGoal,
+    savingsGoalsList,
+    savingsGoalsSummary,
+    createSavingsGoalItem,
+    updateSavingsGoalItem,
+    deleteSavingsGoalItem,
     savedScenarios,
     addSavedScenario,
     deleteSavedScenario,

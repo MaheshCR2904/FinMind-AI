@@ -17,6 +17,7 @@ import {
 import BrandLogo from '../components/common/BrandLogo';
 import ThemeToggle from '../components/common/ThemeToggle';
 import { useApp } from '../context/AppContext';
+import { USE_LIVE_BACKEND } from '../services/apiClient';
 import {
   attachInteractiveHover,
   createSafeSplitHeading,
@@ -28,12 +29,18 @@ import {
 registerGsapPlugins();
 
 export default function LandingPage() {
-  const { loginDemo } = useApp();
+  const { loginDemo, isAuthenticated } = useApp();
   const navigate = useNavigate();
   const pageRef = useRef(null);
   const heroHeadingRef = useRef(null);
 
   const handleQuickDemo = async (targetPath = '/dashboard') => {
+    if (USE_LIVE_BACKEND) {
+      navigate(isAuthenticated ? targetPath : '/login', {
+        state: isAuthenticated ? undefined : { from: { pathname: targetPath } },
+      });
+      return;
+    }
     await loginDemo();
     navigate(targetPath);
   };

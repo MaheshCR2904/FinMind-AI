@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { INITIAL_TRANSACTIONS } from '../data/mockData';
 import { aiService } from '../services/aiService';
 import { documentService } from '../services/documentService';
+import {
+  digitalTwinService,
+  settingsService,
+  transactionService,
+} from '../services/financeService';
 import { calculateMonthlySummary } from '../utils/financialCalculations';
 
 describe('AI & Document Services', () => {
@@ -41,5 +46,18 @@ describe('AI & Document Services', () => {
     expect(reply.source).toBe('simulated-ai');
     expect(reply.content).toContain('₹18,000');
     expect(reply.content).toContain('₹30,000');
+  });
+
+  it('isolates newly registered non-demo users with an empty ₹0 workspace', async () => {
+    const newUserId = '6b178bb8108e371fc92b903e';
+    const txs = await transactionService.list(newUserId);
+    const goal = settingsService.getSavingsGoal(newUserId);
+    const twin = digitalTwinService.getInitialProfile(newUserId);
+
+    expect(txs).toEqual([]);
+    expect(goal.monthlyTarget).toBe(0);
+    expect(goal.existingSavings).toBe(0);
+    expect(twin.monthlyIncome).toBe(0);
+    expect(twin.existingSavings).toBe(0);
   });
 });

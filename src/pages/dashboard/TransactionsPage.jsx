@@ -9,7 +9,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { EXPENSE_CATEGORIES } from '../../utils/financialCalculations';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/financialCalculations';
 import { exportTransactionsToCsv } from '../../utils/formatters';
 import TransactionTable from '../../components/transactions/TransactionTable';
 import TransactionModal from '../../components/transactions/TransactionModal';
@@ -31,9 +31,17 @@ export default function TransactionsPage() {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState('date_desc');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState('expense');
   const [editingTx, setEditingTx] = useState(null);
+  const [feedback, setFeedback] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const allFilterCategories = useMemo(
+    () => Array.from(new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES])),
+    []
+  );
 
   const filtered = useMemo(() => {
     return transactions
@@ -47,13 +55,18 @@ export default function TransactionsPage() {
           const match =
             tx.title.toLowerCase().includes(q) ||
             tx.category.toLowerCase().includes(q) ||
-            (tx.notes || '').toLowerCase().includes(q);
+            (tx.notes || tx.description || '').toLowerCase().includes(q);
           if (!match) return false;
         }
         return true;
       })
-      .sort((a, b) => (a.date < b.date ? 1 : -1));
-  }, [transactions, typeFilter, categoryFilter, dateFrom, dateTo, globalSearch]);
+      .sort((a, b) => {
+        if (sortBy === 'date_asc') return a.date > b.date ? 1 : -1;
+        if (sortBy === 'amount_desc') return Number(b.amount) - Number(a.amount);
+        if (sortBy === 'amount_asc') return Number(a.amount) - Number(b.amount);
+        return a.date < b.date ? 1 : -1;
+      });
+  }, [transactions, typeFilter, categoryFilter, dateFrom, dateTo, globalSearch, sortBy]);
 
   const totals = useMemo(() => {
     const inflow = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
@@ -73,15 +86,32 @@ export default function TransactionsPage() {
     setModalOpen(true);
   };
 
+  const notify = (msg) => {
+    setErrorMsg('');
+    setFeedback(msg);
+    setTimeout(() => setFeedback(''), 2600);
+  };
+
   const handleDelete = async (id) => {
-    await deleteTransaction(id);
+    try {
+      await deleteTransaction(id);
+      notify('Transaction deleted.');
+    } catch (err) {
+      setErrorMsg(err.message || 'Unable to delete transaction.');
+    }
   };
 
   const handleSubmit = async (form) => {
-    if (editingTx) {
-      await updateTransaction(editingTx.id, form);
-    } else {
-      await addTransaction(form);
+    try {
+      if (editingTx) {
+        await updateTransaction(editingTx.id, form);
+        notify('Transaction updated.');
+      } else {
+        await addTransaction(form);
+        notify('Transaction saved.');
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Unable to save transaction.');
     }
   };
 
@@ -90,6 +120,7 @@ export default function TransactionsPage() {
     setCategoryFilter('All');
     setDateFrom('');
     setDateTo('');
+    setSortBy('date_desc');
     setGlobalSearch('');
   };
 
@@ -133,6 +164,17 @@ export default function TransactionsPage() {
           </button>
         </div>
       </div>
+
+      {feedback && (
+        <div className="rounded-xl bg-[#E4F4EB] dark:bg-emerald-950/60 border border-[#167D5A]/30 px-4 py-2.5 text-xs font-semibold text-[#167D5A] dark:text-emerald-300">
+          {feedback}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-4 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Filtered Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -189,7 +231,7 @@ export default function TransactionsPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -217,7 +259,7 @@ export default function TransactionsPage() {
             className="h-9 px-3 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 text-xs focus:outline-none focus:border-[#167D5A]"
           >
             <option value="All">All Categories</option>
-            {EXPENSE_CATEGORIES.map((c) => (
+            {allFilterCategories.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -239,6 +281,18 @@ export default function TransactionsPage() {
             aria-label="To date"
             className="h-9 px-3 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 text-xs focus:outline-none focus:border-[#167D5A]"
           />
+
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Sort transactions"
+            className="h-9 px-3 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 text-xs focus:outline-none focus:border-[#167D5A]"
+          >
+            <option value="date_desc">Sort: Newest Date</option>
+            <option value="date_asc">Sort: Oldest Date</option>
+            <option value="amount_desc">Sort: Highest Amount</option>
+            <option value="amount_asc">Sort: Lowest Amount</option>
+          </select>
         </div>
       </div>
 

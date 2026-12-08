@@ -8,6 +8,8 @@ export default function SettingsPage() {
   const {
     user,
     updateUserProfile,
+    financialProfile,
+    updateFinancialProfile,
     settings,
     updateSettings,
     savingsGoal,
@@ -15,6 +17,7 @@ export default function SettingsPage() {
     theme,
     setTheme,
     logout,
+    changePassword,
   } = useApp();
   const navigate = useNavigate();
 
@@ -25,6 +28,18 @@ export default function SettingsPage() {
     role: user.role || 'Product Analyst · Bengaluru',
     phone: user.phone || '+91 98765 43210',
   });
+
+  const [finProfileForm, setFinProfileForm] = useState({
+    monthly_income: financialProfile?.monthly_income ?? 0,
+    monthly_budget: financialProfile?.monthly_budget ?? 0,
+  });
+
+  React.useEffect(() => {
+    setFinProfileForm({
+      monthly_income: financialProfile?.monthly_income ?? 0,
+      monthly_budget: financialProfile?.monthly_budget ?? 0,
+    });
+  }, [financialProfile?.monthly_income, financialProfile?.monthly_budget]);
 
   const [passwordForm, setPasswordForm] = useState({
     current: '',
@@ -53,23 +68,39 @@ export default function SettingsPage() {
     notifySaved('Personal profile updated.');
   };
 
-  const handlePasswordChange = (e) => {
+  const handlePasswordChange = async (e) => {
     e.preventDefault();
     setPwError('');
-    if (!passwordForm.current || passwordForm.next.length < 6) {
-      setPwError('New password must be at least 6 characters.');
+    if (!passwordForm.current || passwordForm.next.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (
+      !/[A-Z]/.test(passwordForm.next) ||
+      !/[a-z]/.test(passwordForm.next) ||
+      !/\d/.test(passwordForm.next)
+    ) {
+      setPwError('New password must include uppercase, lowercase, and at least one number.');
       return;
     }
     if (passwordForm.next !== passwordForm.confirm) {
       setPwError('New password confirmation does not match.');
       return;
     }
-    setPasswordForm({ current: '', next: '', confirm: '' });
-    notifySaved('Password updated.');
+    try {
+      await changePassword({
+        currentPassword: passwordForm.current,
+        newPassword: passwordForm.next,
+      });
+      setPasswordForm({ current: '', next: '', confirm: '' });
+      notifySaved('Password updated.');
+    } catch (err) {
+      setPwError(err.message || 'Unable to update password.');
+    }
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 
@@ -208,6 +239,56 @@ export default function SettingsPage() {
 
             <div>
               <label className="block text-xs font-medium text-[#64748B] mb-1">
+                Monthly Income &amp; Monthly Budget (MongoDB Financial Profile)
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="number"
+                  min="0"
+                  step="500"
+                  aria-label="Monthly Income"
+                  placeholder="Monthly Income"
+                  value={finProfileForm.monthly_income}
+                  onChange={(e) =>
+                    setFinProfileForm((p) => ({ ...p, monthly_income: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#167D5A]"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="500"
+                  aria-label="Monthly Budget"
+                  placeholder="Monthly Budget"
+                  value={finProfileForm.monthly_budget}
+                  onChange={(e) =>
+                    setFinProfileForm((p) => ({ ...p, monthly_budget: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#167D5A]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await updateFinancialProfile({
+                      monthly_income: finProfileForm.monthly_income,
+                      monthly_budget: finProfileForm.monthly_budget,
+                      currency: settings.currency,
+                    });
+                    notifySaved('Financial profile saved to MongoDB.');
+                  } catch (err) {
+                    setPwError(err.message || 'Could not save financial profile.');
+                  }
+                }}
+                className="mt-2 px-3.5 py-1.5 rounded-xl bg-[#E4F4EB] dark:bg-emerald-950/60 text-[#167D5A] dark:text-emerald-300 text-xs font-semibold cursor-pointer"
+              >
+                Save Financial Profile
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 Monthly Savings Goal Target (INR ₹)
               </label>
               <input
@@ -275,6 +356,11 @@ export default function SettingsPage() {
             </div>
 
             {[
+              {
+                key: 'notifications',
+                title: 'Application & Budget Notifications',
+                desc: 'Enable email and dashboard alert notifications.',
+              },
               {
                 key: 'aiProactiveInsights',
                 title: 'Proactive AI Spending Alerts',

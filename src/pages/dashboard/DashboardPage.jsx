@@ -36,7 +36,11 @@ export default function DashboardPage() {
   const {
     user,
     currentSummary,
+    overallTotals,
+    financialProfile,
     savingsGoal,
+    savingsGoalsList,
+    savingsGoalsSummary,
     transactions,
     loadingTransactions,
     upcomingPayments,
@@ -45,6 +49,14 @@ export default function DashboardPage() {
     formatMoney,
     setAssistantDrawerOpen,
   } = useApp();
+
+  const hasGoals = savingsGoalsList && savingsGoalsList.length > 0;
+  const activeGoalTarget = hasGoals ? savingsGoalsSummary.total_target || 0 : savingsGoal.monthlyTarget;
+  const activeGoalSaved = hasGoals ? savingsGoalsSummary.total_saved || 0 : savingsGoal.monthlyAllocated;
+  const remainingBudget =
+    financialProfile?.monthly_budget > 0
+      ? financialProfile.monthly_budget - currentSummary.totalExpenses
+      : null;
 
   const navigate = useNavigate();
   const [chartTab, setChartTab] = useState('bar');
@@ -123,7 +135,9 @@ export default function DashboardPage() {
   };
 
   const insightText =
-    shoppingDeltaPct > 0
+    currentSummary.income === 0 && currentSummary.totalExpenses === 0
+      ? 'Welcome! Add your first income or expense transaction, or upload a CSV/PDF bank statement to generate personalized AI financial insights.'
+      : shoppingDeltaPct > 0
       ? `Your shopping expenses increased by ${shoppingDeltaPct}% compared with last month. Reducing unnecessary purchases could help you reach your ${formatMoney(
           savingsGoal.monthlyTarget
         )} savings goal sooner.`
@@ -188,7 +202,11 @@ export default function DashboardPage() {
         <FinancialSummaryCard
           title="Monthly Income"
           value={formatMoney(currentSummary.income)}
-          trendLabel="Verified payroll"
+          trendLabel={
+            financialProfile?.monthly_income > 0
+              ? `Profile: ${formatMoney(financialProfile.monthly_income)}`
+              : 'Verified payroll'
+          }
           trendDirection="up"
           subtitle="December 2026"
           icon={ArrowDownLeft}
@@ -204,7 +222,11 @@ export default function DashboardPage() {
               : 0
           }% of income`}
           trendDirection="neutral"
-          subtitle="6 active categories"
+          subtitle={
+            remainingBudget !== null
+              ? `Remaining budget: ${formatMoney(remainingBudget)}`
+              : `${Object.values(currentSummary.categoryTotals || {}).filter((v) => v > 0).length} active categories`
+          }
           icon={ArrowUpRight}
           accentColor="slate"
           delay={0.05}
@@ -214,20 +236,25 @@ export default function DashboardPage() {
           value={formatMoney(currentSummary.availableBalance)}
           trendLabel={`${currentSummary.savingsRate}% surplus`}
           trendDirection={currentSummary.availableBalance >= 0 ? 'up' : 'down'}
-          subtitle="After monthly expenses"
+          subtitle={
+            overallTotals.availableBalance !== currentSummary.availableBalance
+              ? `All-time net: ${formatMoney(overallTotals.availableBalance)}`
+              : 'After monthly expenses'
+          }
           icon={Wallet}
           accentColor="sky"
           delay={0.1}
         />
         <FinancialSummaryCard
           title="Savings Goal"
-          value={formatMoney(savingsGoal.monthlyTarget)}
-          trendLabel={`${formatMoney(savingsGoal.monthlyAllocated)} allocated`}
+          value={formatMoney(activeGoalTarget)}
+          trendLabel={`${formatMoney(activeGoalSaved)} saved`}
           trendDirection="up"
-          subtitle={`${Math.min(
-            100,
-            Math.round((savingsGoal.monthlyAllocated / Math.max(1, savingsGoal.monthlyTarget)) * 100)
-          )}% achieved`}
+          subtitle={`${
+            activeGoalTarget > 0
+              ? Math.min(100, Math.round((activeGoalSaved / activeGoalTarget) * 100))
+              : 0
+          }% achieved`}
           icon={Target}
           accentColor="emerald"
           delay={0.15}

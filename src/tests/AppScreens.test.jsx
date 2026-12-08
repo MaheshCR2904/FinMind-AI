@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppProvider } from '../context/AppContext';
+import { GuestOnlyRoute, ProtectedRoute } from '../components/auth/ProtectedRoute';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import LandingPage from '../pages/LandingPage';
 import LoginPage from '../pages/auth/LoginPage';
@@ -17,14 +18,35 @@ import DocumentsPage from '../pages/dashboard/DocumentsPage';
 import ReportsPage from '../pages/dashboard/ReportsPage';
 import SettingsPage from '../pages/dashboard/SettingsPage';
 
-function renderAtRoute(initialEntry) {
+function renderAtRoute(initialEntry, { authenticated = true } = {}) {
+  if (authenticated) {
+    localStorage.setItem('finmind_auth_token', 'test_token');
+  } else {
+    localStorage.removeItem('finmind_auth_token');
+    sessionStorage.clear();
+  }
+
   return render(
     <AppProvider>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/dashboard" element={<DashboardLayout />}>
+          <Route
+            path="/login"
+            element={
+              <GuestOnlyRoute>
+                <LoginPage />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardLayout />
+              </ProtectedRoute>
+            }
+          >
             <Route index element={<DashboardPage />} />
             <Route path="transactions" element={<TransactionsPage />} />
             <Route path="budget" element={<BudgetStudioPage />} />
@@ -51,13 +73,23 @@ describe('FinMind AI Screens Integration', () => {
     expect(screen.getByRole('button', { name: /Get Started/i })).toBeInTheDocument();
   });
 
-  it('validates Login Page inputs and allows Demo Login', async () => {
-    renderAtRoute('/login');
+  it('validates Login Page inputs when unauthenticated', async () => {
+    renderAtRoute('/login', { authenticated: false });
     expect(screen.getByText(/Welcome back/i)).toBeInTheDocument();
     const emailInput = screen.getByPlaceholderText('mahesh@finmind.ai');
     fireEvent.change(emailInput, { target: { value: 'invalid-email' } });
     fireEvent.click(screen.getByRole('button', { name: /^Sign In$/i }));
     expect(await screen.findByText(/valid email address/i)).toBeInTheDocument();
+  });
+
+  it('redirects unauthenticated users away from protected dashboard routes to login', async () => {
+    renderAtRoute('/dashboard', { authenticated: false });
+    expect(await screen.findByText(/Welcome back/i)).toBeInTheDocument();
+  });
+
+  it('redirects authenticated users away from /login to /dashboard', async () => {
+    renderAtRoute('/login', { authenticated: true });
+    expect(await screen.findByRole('heading', { name: /Mahesh!/i })).toBeInTheDocument();
   });
 
   it('renders Main Dashboard with personalized greeting and ₹30,000 / ₹18,000 / ₹12,000 / ₹8,000 KPIs', async () => {
@@ -124,5 +156,38 @@ describe('FinMind AI Screens Integration', () => {
       expect(await screen.findByText(r.text)).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it('creates a new savings goal from the Dashboard SavingsProgressCard modal', async () => {
+    renderAtRoute('/dashboard');
+    expect(await screen.findByRole('heading', { name: /Mahesh!/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /New Goal/i }));
+    expect(screen.getByText('New Savings Goal')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/New Laptop or Emergency Reserve/i), {
+      target: { value: 'New Laptop' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('75000'), { target: { value: '75000' } });
+    fireEvent.change(screen.getByPlaceholderText('15000'), { target: { value: '15000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Goal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('New Laptop')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
+    expect(screen.getByText('₹60,000')).toBeInTheDocument();
+  });
+
+  it('supports sorting transactions by amount on the Transactions page', async () => {
+    renderAtRoute('/dashboard/transactions');
+    expect(await screen.findByText('Transaction Ledger')).toBeInTheDocument();
+
+    const sortSelect = screen.getByLabelText('Sort transactions');
+    fireEvent.change(sortSelect, { target: { value: 'amount_desc' } });
+    expect(sortSelect.value).toBe('amount_desc');
+
+    fireEvent.change(sortSelect, { target: { value: 'amount_asc' } });
+    expect(sortSelect.value).toBe('amount_asc');
   });
 });

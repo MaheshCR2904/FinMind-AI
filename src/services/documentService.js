@@ -1,5 +1,8 @@
-import apiClient, { USE_LIVE_BACKEND } from './apiClient';
+import apiClient from './apiClient';
 import { EXPENSE_CATEGORIES } from '../utils/financialCalculations';
+
+// Phase 5 Document Intelligence flag (enable once Flask /api/documents/* routes are implemented)
+const USE_LIVE_DOC_BACKEND = false;
 
 const KEYWORD_CATEGORY_MAP = [
   { keywords: ['zomato', 'swiggy', 'grocery', 'bigbasket', 'blinkit', 'restaurant', 'coffee', 'cafe', 'food', 'tiffin'], category: 'Food' },
@@ -42,7 +45,7 @@ function checkDuplicate(candidate, existingTransactions) {
  */
 export const documentService = {
   async analyzeUploadedFile(file, existingTransactions = []) {
-    if (USE_LIVE_BACKEND) {
+    if (USE_LIVE_DOC_BACKEND) {
       const formData = new FormData();
       formData.append('file', file);
       const { data } = await apiClient.post('/documents/analyze', formData, {

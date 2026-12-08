@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, ArrowRight, Sparkles } from 'lucide-react';
 import BrandLogo from '../../components/common/BrandLogo';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { useApp } from '../../context/AppContext';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 
 export default function LoginPage() {
   const { login, loginDemo } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [email, setEmail] = useState('mahesh@finmind.ai');
-  const [password, setPassword] = useState('FinMind@2026');
+  const redirectTo = location.state?.from?.pathname || '/dashboard';
+
+  const [email, setEmail] = useState(
+    location.state?.email || (USE_LIVE_BACKEND ? '' : 'mahesh@finmind.ai')
+  );
+  const [password, setPassword] = useState(USE_LIVE_BACKEND ? '' : 'FinMind@2026');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [success, setSuccess] = useState(location.state?.registeredMessage || '');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -26,7 +32,7 @@ export default function LoginPage() {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
+    if (!password || password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
@@ -35,7 +41,7 @@ export default function LoginPage() {
       setLoading(true);
       await login({ email: email.trim(), password, rememberMe });
       setSuccess('Signed in successfully! Redirecting to your workspace...');
-      setTimeout(() => navigate('/dashboard'), 450);
+      setTimeout(() => navigate(redirectTo, { replace: true }), 350);
     } catch (err) {
       setError(err.message || 'Unable to sign in.');
     } finally {
@@ -46,7 +52,7 @@ export default function LoginPage() {
   const handleDemo = async () => {
     setLoading(true);
     await loginDemo();
-    navigate('/dashboard');
+    navigate(redirectTo, { replace: true });
   };
 
   return (
@@ -145,14 +151,16 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-4 pt-4 border-t border-[#E5EAE7] dark:border-slate-800 space-y-3">
-          <button
-            type="button"
-            onClick={handleDemo}
-            className="w-full py-2.5 rounded-xl bg-[#E4F4EB] dark:bg-emerald-950/60 hover:bg-[#d6eee0] text-[#167D5A] dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            Instant 1-Click Demo Login (Mahesh)
-          </button>
+          {!USE_LIVE_BACKEND && (
+            <button
+              type="button"
+              onClick={handleDemo}
+              className="w-full py-2.5 rounded-xl bg-[#E4F4EB] dark:bg-emerald-950/60 hover:bg-[#d6eee0] text-[#167D5A] dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Instant 1-Click Demo Login (Mahesh)
+            </button>
+          )}
 
           <p className="text-center text-xs text-[#64748B]">
             New to FinMind AI?{' '}
