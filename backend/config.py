@@ -33,10 +33,12 @@ class Config:
     APP_VERSION = '1.0.0'
 
     FLASK_ENV = os.getenv('FLASK_ENV', 'development')
+    IS_PRODUCTION = FLASK_ENV == 'production'
     DEBUG = FLASK_ENV == 'development'
     TESTING = False
-    HOST = os.getenv('HOST', '127.0.0.1')
+    HOST = os.getenv('HOST', '0.0.0.0' if IS_PRODUCTION else '127.0.0.1')
     PORT = _parse_int(os.getenv('PORT'), 5000)
+    MAX_CONTENT_LENGTH = _parse_int(os.getenv('MAX_CONTENT_LENGTH'), 5 * 1024 * 1024)
 
     # Security & JWT configuration (no hardcoded production secrets)
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', '')
@@ -57,9 +59,11 @@ class Config:
         os.getenv('PASSWORD_RESET_EXPIRES_MINUTES'), 15
     )
 
-    # MongoDB Atlas configuration (no hardcoded credentials)
+    # MongoDB Atlas configuration & connection pooling (no hardcoded credentials)
     MONGO_URI = os.getenv('MONGO_URI', '')
     MONGO_DB_NAME = os.getenv('MONGO_DB_NAME', 'finmind_ai')
+    MONGO_MAX_POOL_SIZE = _parse_int(os.getenv('MONGO_MAX_POOL_SIZE'), 25)
+    MONGO_MIN_POOL_SIZE = _parse_int(os.getenv('MONGO_MIN_POOL_SIZE'), 2)
 
     # CORS configuration allowing the Vite React frontend
     CORS_ORIGINS = [
@@ -67,6 +71,15 @@ class Config:
         for origin in os.getenv('CORS_ORIGINS', 'http://localhost:5173').split(',')
         if origin.strip()
     ]
+
+    # Phase 4 AI Provider configuration (keys kept strictly in backend environment variables)
+    AI_PROVIDER = os.getenv('AI_PROVIDER', 'openai').strip().lower() or 'openai'
+    AI_MODEL = os.getenv('AI_MODEL', '').strip()
+    AI_BASE_URL = os.getenv('AI_BASE_URL', '').strip()
+    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '').strip()
+    GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '').strip()
+    AI_TIMEOUT_SECONDS = _parse_int(os.getenv('AI_TIMEOUT_SECONDS'), 20)
+    AI_MAX_TOKENS = _parse_int(os.getenv('AI_MAX_TOKENS'), 900)
 
 
 def validate_environment(app):
@@ -93,6 +106,12 @@ def validate_environment(app):
         missing.append('JWT_SECRET_KEY')
     elif jwt_secret.startswith('replace-with-'):
         warnings.append('JWT_SECRET_KEY is still using the placeholder value from .env.example.')
+    elif len(jwt_secret) < 32:
+        warnings.append('JWT_SECRET_KEY is shorter than 32 characters; use a stronger secret in production.')
+
+    cors_origins = app.config.get('CORS_ORIGINS', [])
+    if app.config.get('IS_PRODUCTION') and ('*' in cors_origins or not cors_origins):
+        warnings.append('CORS_ORIGINS should be explicitly restricted to your production frontend origin.')
 
     if missing:
         msg = f"Missing required environment variable(s): {', '.join(missing)}"

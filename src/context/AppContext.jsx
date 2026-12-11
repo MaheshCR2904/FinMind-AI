@@ -8,6 +8,7 @@ import {
 } from '../data/mockData';
 import {
   authService,
+  createInitialAiThreadsForUser,
   digitalTwinService,
   profileService,
   savingsGoalsService,
@@ -15,6 +16,7 @@ import {
   simulatorService,
   transactionService,
 } from '../services/financeService';
+import { aiService } from '../services/aiService';
 import { setAuthExpiredHandler, tokenStorage, USE_LIVE_BACKEND } from '../services/apiClient';
 import {
   buildMonthlyTrendSeries,
@@ -70,6 +72,16 @@ export function AppProvider({ children }) {
 
   const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+
+  // Phase 4 AI Intelligence state
+  const [aiInsights, setAiInsights] = useState([]);
+  const [aiExecutiveSummary, setAiExecutiveSummary] = useState('');
+  const [aiHealth, setAiHealth] = useState(null);
+  const [aiAlerts, setAiAlerts] = useState([]);
+  const [unreadAlertCount, setUnreadAlertCount] = useState(0);
+  const [aiForecast, setAiForecast] = useState(null);
+  const [aiProviderStatus, setAiProviderStatus] = useState({ configured: false, provider: 'openai', model: 'gpt-4o-mini' });
+  const [loadingAi, setLoadingAi] = useState(false);
 
   // Verify JWT session on initial mount / page refresh
   useEffect(() => {
@@ -193,6 +205,62 @@ export function AppProvider({ children }) {
         })
         .catch(() => {
           if (active) setLoadingTransactions(false);
+        });
+
+      // Load Phase 4 AI modules (insights, health score, alerts, forecasts, chat history)
+      setLoadingAi(true);
+      Promise.allSettled([
+        aiService.fetchInsights(),
+        aiService.fetchFinancialHealth(),
+        aiService.fetchAlerts(),
+        aiService.fetchForecasts(),
+        aiService.fetchChatHistory(),
+      ])
+        .then(([insRes, healthRes, alertsRes, forecastRes, chatRes]) => {
+          if (!active) return;
+          if (insRes.status === 'fulfilled' && insRes.value) {
+            setAiInsights(insRes.value.insights || []);
+            setAiExecutiveSummary(insRes.value.executive_summary || '');
+            if (insRes.value.provider) setAiProviderStatus(insRes.value.provider);
+          }
+          if (healthRes.status === 'fulfilled' && healthRes.value) {
+            setAiHealth(healthRes.value);
+          }
+          if (alertsRes.status === 'fulfilled' && alertsRes.value) {
+            setAiAlerts(alertsRes.value.alerts || []);
+            setUnreadAlertCount(alertsRes.value.unread_count || 0);
+          }
+          if (forecastRes.status === 'fulfilled' && forecastRes.value) {
+            setAiForecast(forecastRes.value);
+          }
+          if (chatRes.status === 'fulfilled' && chatRes.value?.sessions?.length > 0) {
+            const sessions = chatRes.value.sessions;
+            const activeSid = chatRes.value.active_session_id || sessions[0].id;
+            const activeMsgs = (chatRes.value.messages || []).map((m) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              timestamp: m.created_at
+                ? new Date(m.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                : 'Recent',
+            }));
+            setAiThreads(
+              sessions.map((s) => ({
+                id: s.id,
+                isBackendSession: true,
+                title: s.title,
+                updatedAt: s.updated_at ? new Date(s.updated_at).toLocaleDateString('en-IN') : 'Recent',
+                messages:
+                  s.id === activeSid && activeMsgs.length > 0
+                    ? activeMsgs
+                    : createInitialAiThreadsForUser(user?.name)[0].messages,
+              }))
+            );
+            setActiveThreadId(activeSid);
+          }
+        })
+        .finally(() => {
+          if (active) setLoadingAi(false);
         });
     } else {
       setTwinProfile(digitalTwinService.getInitialProfile(uid));
@@ -337,27 +405,88 @@ export function AppProvider({ children }) {
     return authService.changePassword(payload);
   };
 
+  const refreshAiIntelligence = async ({ analyze = false } = {}) => {
+    if (!USE_LIVE_BACKEND || !isAuthenticated) return;
+    setLoadingAi(true);
+    try {
+      const [insRes, healthRes, alertsRes, forecastRes] = await Promise.all([
+        analyze ? aiService.analyzeFinances() : aiService.fetchInsights({ refresh: true }),
+        aiService.fetchFinancialHealth(),
+        aiService.fetchAlerts(),
+        aiService.fetchForecasts(),
+      ]);
+      if (insRes) {
+        setAiInsights(insRes.insights || []);
+        setAiExecutiveSummary(insRes.executive_summary || '');
+        if (insRes.provider) setAiProviderStatus(insRes.provider);
+      }
+      if (healthRes) setAiHealth(healthRes);
+      if (alertsRes) {
+        setAiAlerts(alertsRes.alerts || []);
+        setUnreadAlertCount(alertsRes.unread_count || 0);
+      }
+      if (forecastRes) setAiForecast(forecastRes);
+    } finally {
+      setLoadingAi(false);
+    }
+  };
+
+  const markAiAlertRead = async (alertId) => {
+    if (!USE_LIVE_BACKEND || !isAuthenticated) return;
+    const updated = await aiService.markAlertRead(alertId);
+    if (updated) {
+      setAiAlerts((prev) => prev.map((a) => (a.id === alertId ? updated : a)));
+      setUnreadAlertCount((prev) => Math.max(0, prev - 1));
+    }
+  };
+
+  const loadChatSessionMessages = async (sessionId) => {
+    if (!USE_LIVE_BACKEND || !isAuthenticated || !sessionId) return;
+    try {
+      const data = await aiService.fetchChatHistory(sessionId);
+      if (data?.messages) {
+        const mapped = data.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          timestamp: m.created_at
+            ? new Date(m.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            : 'Recent',
+        }));
+        if (mapped.length > 0) {
+          setAiThreads((prev) => prev.map((t) => (t.id === sessionId ? { ...t, messages: mapped } : t)));
+        }
+      }
+    } catch {
+      // Ignore transient history fetch errors for local unsaved threads
+    }
+  };
+
   const addTransaction = async (tx) => {
     const created = await transactionService.create(tx);
     setTransactions((prev) => [created, ...prev]);
+    refreshAiIntelligence().catch(() => {});
     return created;
   };
 
   const addTransactionsBulk = async (txList) => {
     const createdList = await Promise.all(txList.map((tx) => transactionService.create(tx)));
     setTransactions((prev) => [...createdList, ...prev]);
+    refreshAiIntelligence().catch(() => {});
     return createdList;
   };
 
   const updateTransaction = async (id, patch) => {
     const updated = await transactionService.update(id, patch);
     setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, ...updated } : t)));
+    refreshAiIntelligence().catch(() => {});
     return updated;
   };
 
   const deleteTransaction = async (id) => {
     await transactionService.remove(id);
     setTransactions((prev) => prev.filter((t) => t.id !== id));
+    refreshAiIntelligence().catch(() => {});
   };
 
   const refreshSavingsGoals = async () => {
@@ -378,18 +507,21 @@ export function AppProvider({ children }) {
   const createSavingsGoalItem = async (payload) => {
     const goal = await savingsGoalsService.create(payload, user?.id);
     await refreshSavingsGoals();
+    refreshAiIntelligence().catch(() => {});
     return goal;
   };
 
   const updateSavingsGoalItem = async (id, patch) => {
     const goal = await savingsGoalsService.update(id, patch, user?.id);
     await refreshSavingsGoals();
+    refreshAiIntelligence().catch(() => {});
     return goal;
   };
 
   const deleteSavingsGoalItem = async (id) => {
     await savingsGoalsService.remove(id, user?.id);
     await refreshSavingsGoals();
+    refreshAiIntelligence().catch(() => {});
   };
 
   const updateFinancialProfile = async (payload) => {
@@ -407,6 +539,7 @@ export function AppProvider({ children }) {
         existingSavings: updated.existing_savings ?? prev.existingSavings,
       }));
     }
+    refreshAiIntelligence().catch(() => {});
     return updated;
   };
 
@@ -497,6 +630,17 @@ export function AppProvider({ children }) {
     setAiThreads,
     activeThreadId,
     setActiveThreadId,
+    loadChatSessionMessages,
+    aiInsights,
+    aiExecutiveSummary,
+    aiHealth,
+    aiAlerts,
+    unreadAlertCount,
+    aiForecast,
+    aiProviderStatus,
+    loadingAi,
+    refreshAiIntelligence,
+    markAiAlertRead,
     upcomingPayments,
     setUpcomingPayments,
     settings,

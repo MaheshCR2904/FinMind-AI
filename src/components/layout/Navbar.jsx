@@ -11,12 +11,22 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 import ThemeToggle from '../common/ThemeToggle';
 import { NAV_ITEMS } from './Sidebar';
 
 export default function Navbar({ onOpenMobile }) {
-  const { user, logout, globalSearch, setGlobalSearch, setAssistantDrawerOpen, shoppingDeltaPct } =
-    useApp();
+  const {
+    user,
+    logout,
+    globalSearch,
+    setGlobalSearch,
+    setAssistantDrawerOpen,
+    shoppingDeltaPct,
+    aiAlerts,
+    unreadAlertCount,
+    markAiAlertRead,
+  } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -35,26 +45,40 @@ export default function Navbar({ onOpenMobile }) {
     }
   };
 
-  const notifications = [
-    {
-      id: 'n1',
-      title: 'Shopping Spend Alert',
-      desc: `Shopping increased ${Math.abs(shoppingDeltaPct)}% vs last month.`,
-      time: 'Just now',
-    },
-    {
-      id: 'n2',
-      title: 'Upcoming SIP Auto-Debit',
-      desc: '₹5,000 scheduled for 18 Dec 2026.',
-      time: '2h ago',
-    },
-    {
-      id: 'n3',
-      title: 'Document Ready',
-      desc: 'HDFC_Statement_Nov2026.pdf parsed 5 transactions.',
-      time: 'Yesterday',
-    },
-  ];
+  const notifications = USE_LIVE_BACKEND
+    ? aiAlerts.map((a) => ({
+        id: a.id,
+        title: a.title,
+        desc: a.description,
+        time: a.is_read ? 'Read' : a.severity === 'high' ? 'High' : 'New',
+        isRead: a.is_read,
+        isBackendAlert: true,
+      }))
+    : [
+        {
+          id: 'n1',
+          title: 'Shopping Spend Alert',
+          desc: `Shopping increased ${Math.abs(shoppingDeltaPct)}% vs last month.`,
+          time: 'Just now',
+          isRead: false,
+        },
+        {
+          id: 'n2',
+          title: 'Upcoming SIP Auto-Debit',
+          desc: '₹5,000 scheduled for 18 Dec 2026.',
+          time: '2h ago',
+          isRead: false,
+        },
+        {
+          id: 'n3',
+          title: 'Document Ready',
+          desc: 'HDFC_Statement_Nov2026.pdf parsed 5 transactions.',
+          time: 'Yesterday',
+          isRead: true,
+        },
+      ];
+
+  const activeBadgeCount = USE_LIVE_BACKEND ? unreadAlertCount : notifications.length;
 
   return (
     <header className="no-print h-16 px-4 sm:px-6 border-b border-[#E5EAE7] dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex items-center justify-between gap-3 sticky top-0 z-30">
@@ -115,27 +139,48 @@ export default function Navbar({ onOpenMobile }) {
             className="relative h-9 w-9 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-[#64748B] hover:text-[#172B25] dark:hover:text-slate-100 hover:bg-[#F7F9FC] dark:hover:bg-slate-700 transition-colors cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#167D5A]" />
+            {activeBadgeCount > 0 && (
+              <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#167D5A]" />
+            )}
           </button>
 
           {notifOpen && (
             <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 z-40">
               <div className="flex items-center justify-between px-2 pb-2 border-b border-[#E5EAE7] dark:border-slate-800">
                 <span className="text-xs font-semibold text-[#172B25] dark:text-slate-100">
-                  Notifications
+                  Smart Alerts
                 </span>
-                <span className="text-[11px] font-medium text-[#167D5A]">3 updates</span>
+                <span className="text-[11px] font-medium text-[#167D5A]">
+                  {activeBadgeCount} unread
+                </span>
               </div>
-              <div className="divide-y divide-[#E5EAE7]/70 dark:divide-slate-800 mt-1">
-                {notifications.map((n) => (
-                  <div key={n.id} className="p-2.5 hover:bg-[#F7F9FC] dark:hover:bg-slate-800/60 rounded-xl">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#172B25] dark:text-slate-100">{n.title}</p>
-                      <span className="text-[10px] text-[#64748B]">{n.time}</span>
-                    </div>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">{n.desc}</p>
-                  </div>
-                ))}
+              <div className="divide-y divide-[#E5EAE7]/70 dark:divide-slate-800 mt-1 max-h-72 overflow-y-auto">
+                {notifications.length === 0 ? (
+                  <p className="p-3 text-xs text-[#64748B]">
+                    No financial alerts yet. Alerts appear automatically when budgets, spending spikes, or goal milestones trigger.
+                  </p>
+                ) : (
+                  notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        if (n.isBackendAlert && !n.isRead) {
+                          markAiAlertRead(n.id);
+                        }
+                      }}
+                      className={`w-full text-left p-2.5 hover:bg-[#F7F9FC] dark:hover:bg-slate-800/60 rounded-xl transition-colors cursor-pointer ${
+                        n.isRead ? 'opacity-65' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-[#172B25] dark:text-slate-100">{n.title}</p>
+                        <span className="text-[10px] font-medium text-[#167D5A]">{n.time}</span>
+                      </div>
+                      <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">{n.desc}</p>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           )}

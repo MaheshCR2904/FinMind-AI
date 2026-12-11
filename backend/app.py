@@ -1,13 +1,17 @@
 import logging
 import secrets
-from flask import Flask, jsonify
+import time
+from flask import Flask, g, jsonify, request
 from flask_cors import CORS
 from config import Config, validate_environment
 from database.mongodb import init_db
 from extensions import jwt, limiter
+from routes.ai import ai_bp
+from routes.analytics import analytics_bp
 from routes.auth import auth_bp
 from routes.health import health_bp
 from routes.profile import profile_bp
+from routes.reports import reports_bp
 from routes.savings_goals import savings_goals_bp
 from routes.settings import settings_bp
 from routes.transactions import transactions_bp
@@ -31,6 +35,31 @@ def create_app(config_class=Config):
     # If missing during initial setup, use an ephemeral in-memory key and keep warning active.
     if not app.config.get('JWT_SECRET_KEY'):
         app.config['JWT_SECRET_KEY'] = secrets.token_hex(32)
+
+    req_logger = logging.getLogger('finmind.http')
+
+    @app.before_request
+    def _track_request_start():
+        g.request_start_time = time.perf_counter()
+
+    @app.after_request
+    def _apply_security_headers_and_log(response):
+        # Security headers (never expose internals or cache auth/AI responses)
+        response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        response.headers.setdefault('X-Frame-Options', 'DENY')
+        response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        response.headers.setdefault('X-XSS-Protection', '0')
+        response.headers.setdefault('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()')
+        if request.path.startswith('/api/auth') or request.path.startswith('/api/ai'):
+            response.headers.setdefault('Cache-Control', 'no-store')
+        if app.config.get('IS_PRODUCTION') or request.headers.get('X-Forwarded-Proto') == 'https':
+            response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+
+        start = getattr(g, 'request_start_time', None)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 1) if start is not None else 0.0
+        if not app.config.get('TESTING'):
+            req_logger.info('%s %s -> %s (%.1fms)', request.method, request.path, response.status_code, elapsed_ms)
+        return response
 
     jwt.init_app(app)
     limiter.init_app(app)
@@ -72,6 +101,9 @@ def create_app(config_class=Config):
     app.register_blueprint(savings_goals_bp, url_prefix='/api/savings-goals')
     app.register_blueprint(profile_bp, url_prefix='/api/profile')
     app.register_blueprint(settings_bp, url_prefix='/api/settings')
+    app.register_blueprint(ai_bp, url_prefix='/api/ai')
+    app.register_blueprint(analytics_bp, url_prefix='/api/analytics')
+    app.register_blueprint(reports_bp, url_prefix='/api/reports')
 
     @app.get('/')
     def root():
@@ -89,12 +121,26 @@ def create_app(config_class=Config):
             'message': 'Too many requests. Please wait a moment and try again.',
         }), 429
 
+    @app.errorhandler(413)
+    def handle_payload_too_large(_error):
+        return jsonify({
+            'success': False,
+            'message': 'Request payload exceeds the maximum allowed size.',
+        }), 413
+
     @app.errorhandler(404)
     def handle_not_found(_error):
         return jsonify({'error': 'Not Found', 'message': 'Endpoint does not exist.'}), 404
 
     @app.errorhandler(500)
-    def handle_server_error(_error):
+    @app.errorhandler(Exception)
+    def handle_server_error(error):
+        logging.getLogger('finmind.errors').exception(
+            'Unhandled error on %s %s: %s',
+            request.method,
+            request.path,
+            type(error).__name__,
+        )
         return jsonify({'error': 'Internal Server Error', 'message': 'An unexpected error occurred.'}), 500
 
     return app
@@ -107,5 +153,5 @@ if __name__ == '__main__':
     app.run(
         host=app.config.get('HOST', '127.0.0.1'),
         port=app.config.get('PORT', 5000),
-        debug=app.config.get('DEBUG', True),
+        debug=app.config.get('DEBUG', False),
     )

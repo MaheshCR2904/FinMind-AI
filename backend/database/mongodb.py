@@ -37,6 +37,32 @@ def ensure_indexes(db):
         db.financial_profiles.create_index([('user_id', ASCENDING)], unique=True, name='uniq_profile_user')
         db.user_settings.create_index([('user_id', ASCENDING)], unique=True, name='uniq_settings_user')
 
+        # Phase 4 AI collections indexes
+        db.chat_sessions.create_index([('user_id', ASCENDING), ('updated_at', DESCENDING)], name='idx_chat_sessions_user_updated')
+        db.chat_messages.create_index(
+            [('user_id', ASCENDING), ('session_id', ASCENDING), ('created_at', ASCENDING)],
+            name='idx_chat_messages_session_created',
+        )
+        db.ai_insights.create_index([('user_id', ASCENDING), ('created_at', DESCENDING)], name='idx_ai_insights_user_created')
+        db.financial_alerts.create_index(
+            [('user_id', ASCENDING), ('dedupe_key', ASCENDING)],
+            unique=True,
+            name='uniq_alerts_user_dedupe',
+        )
+        db.financial_alerts.create_index(
+            [('user_id', ASCENDING), ('is_read', ASCENDING), ('created_at', DESCENDING)],
+            name='idx_alerts_user_read',
+        )
+        db.forecasts.create_index([('user_id', ASCENDING), ('created_at', DESCENDING)], name='idx_forecasts_user_created')
+
+        # Phase 5 Analytics & Reports collections indexes
+        db.reports.create_index([('user_id', ASCENDING), ('created_at', DESCENDING)], name='idx_reports_user_created')
+        db.recurring_patterns.create_index(
+            [('user_id', ASCENDING), ('pattern_key', ASCENDING)],
+            unique=True,
+            name='uniq_recurring_user_key',
+        )
+
         _indexes_ready = True
         return True
     except PyMongoError as exc:
@@ -72,8 +98,12 @@ def init_db(app):
 
     try:
         client_kwargs = {
-            'serverSelectionTimeoutMS': 4000,
-            'connectTimeoutMS': 4000,
+            'serverSelectionTimeoutMS': 5000,
+            'connectTimeoutMS': 5000,
+            'socketTimeoutMS': 15000,
+            'maxPoolSize': int(app.config.get('MONGO_MAX_POOL_SIZE', 25)),
+            'minPoolSize': int(app.config.get('MONGO_MIN_POOL_SIZE', 2)),
+            'retryWrites': True,
         }
         if mongo_uri.startswith('mongodb+srv://'):
             client_kwargs['tlsCAFile'] = certifi.where()

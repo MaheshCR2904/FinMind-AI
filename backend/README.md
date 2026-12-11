@@ -1,37 +1,44 @@
-# FinMind AI — Flask Backend (Phase 1 Foundation)
+# FinMind AI — Flask Backend
 
-Modular Flask + MongoDB Atlas backend foundation for the FinMind AI web application.
+Modular Flask + PyMongo + JWT + GenAI + Financial Analytics backend for FinMind AI.
 
 ## Setup & Installation
+
+From `D:\FinMind-AI\backend`:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Fill in `MONGO_URI`, `JWT_SECRET_KEY`, `CORS_ORIGINS`, and optional AI provider keys (`OPENAI_API_KEY` / `GEMINI_API_KEY`) inside `backend/.env`.
+
+## Running Locally
+
+- **Development server:**
+  ```powershell
+  .\.venv\Scripts\python.exe app.py
+  ```
+- **Production WSGI (Windows):**
+  ```powershell
+  .\.venv\Scripts\waitress-serve.exe --host=127.0.0.1 --port=5000 --threads=4 wsgi:app
+  ```
+- **Production WSGI (Linux / Render / Railway):**
+  ```bash
+  gunicorn --config gunicorn.conf.py wsgi:app
+  ```
+
+## Automated Tests
 
 From `D:\FinMind-AI`:
 
 ```powershell
-# 1. Navigate to backend folder
-cd backend
-
-# 2. Create a Python virtual environment
-python -m venv .venv
-
-# 3. Activate the virtual environment
-.venv\Scripts\Activate.ps1
-
-# 4. Install dependencies
-pip install -r requirements.txt
-
-# 5. Create your .env file from the template and fill in your MongoDB Atlas URI & JWT secret
-copy .env.example .env
+$env:PYTHONPATH='backend'
+backend\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
 
-## Running the Server
+## Production & API Guide
 
-```powershell
-# With virtual environment activated inside D:\FinMind-AI\backend
-python app.py
-```
-
-The API will start on `http://127.0.0.1:5000` (or the `PORT` configured in `.env`).
-
-## Health Endpoint
-
-- `GET /api/health` — Reports Flask application status, configuration diagnostics, and live MongoDB Atlas `ping` status (`200` when connected, `503` when database is unreachable or unconfigured).
+See [../DEPLOYMENT.md](../DEPLOYMENT.md) for environment variables, security hardening, MongoDB Atlas configuration, and complete REST API endpoints.

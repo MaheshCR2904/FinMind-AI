@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Check, RefreshCw, Sparkles, Sliders } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { aiService } from '../../services/aiService';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 import { CATEGORY_COLORS, generateDeterministicBudget } from '../../utils/financialCalculations';
 import AIInsightCard from '../../components/common/AIInsightCard';
 
@@ -15,10 +17,11 @@ const PRIORITY_OPTIONS = [
 ];
 
 export default function BudgetStudioPage() {
-  const { currentSummary, savingsGoal, updateSavingsGoal, formatMoney, theme } = useApp();
+  const { currentSummary, financialProfile, savingsGoal, updateSavingsGoal, formatMoney, theme } = useApp();
 
+  const initialIncome = financialProfile?.monthly_income || currentSummary.income || 30000;
   const [inputs, setInputs] = useState({
-    monthlyIncome: currentSummary.income || 30000,
+    monthlyIncome: initialIncome,
     fixedExpenses: (currentSummary.categoryTotals?.Rent || 4000) + (currentSummary.categoryTotals?.Bills || 0),
     variableExpenses: 14000,
     savingsGoal: savingsGoal.monthlyTarget || 8000,
@@ -27,7 +30,7 @@ export default function BudgetStudioPage() {
 
   const [proposal, setProposal] = useState(() =>
     generateDeterministicBudget({
-      monthlyIncome: currentSummary.income || 30000,
+      monthlyIncome: initialIncome,
       fixedExpenses: (currentSummary.categoryTotals?.Rent || 4000) + (currentSummary.categoryTotals?.Bills || 0),
       variableExpenses: 14000,
       savingsGoal: savingsGoal.monthlyTarget || 8000,
@@ -37,6 +40,9 @@ export default function BudgetStudioPage() {
   );
 
   const [generatedNotice, setGeneratedNotice] = useState(false);
+  const [aiPlanMeta, setAiPlanMeta] = useState(null);
+  const [loadingPlan, setLoadingPlan] = useState(false);
+  const [planError, setPlanError] = useState('');
 
   const togglePriority = (p) => {
     setInputs((prev) => ({
@@ -47,8 +53,46 @@ export default function BudgetStudioPage() {
     }));
   };
 
-  const handleGenerate = (e) => {
-    e.preventDefault();
+  const handleGenerate = async (e) => {
+    e?.preventDefault?.();
+    setPlanError('');
+    if (USE_LIVE_BACKEND) {
+      try {
+        setLoadingPlan(true);
+        const plan = await aiService.recommendBudget({
+          monthly_income: Number(inputs.monthlyIncome) || 0,
+          savings_target: Number(inputs.savingsGoal) || 0,
+          priorities: inputs.priorities,
+        });
+        if (plan) {
+          const allocations = (plan.category_limits || []).map((row) => ({
+            category: row.category,
+            type: row.group || 'Wants',
+            recommended: row.recommended,
+            actual: row.actual,
+          }));
+          const savingsTarget = plan.recommended_allocation?.savings ?? Number(inputs.savingsGoal || 0);
+          const totalAllocatedExpenses = allocations.reduce((s, a) => s + a.recommended, 0);
+          const unallocatedBuffer = (plan.monthly_income || inputs.monthlyIncome) - totalAllocatedExpenses - savingsTarget;
+          setProposal({
+            allocations,
+            savingsTarget,
+            totalAllocatedExpenses,
+            unallocatedBuffer,
+            isFeasible: totalAllocatedExpenses + savingsTarget <= (plan.monthly_income || inputs.monthlyIncome),
+          });
+          setAiPlanMeta(plan);
+          setGeneratedNotice(true);
+          setTimeout(() => setGeneratedNotice(false), 2600);
+          return;
+        }
+      } catch (err) {
+        setPlanError(err.message || 'Could not fetch AI budget recommendation.');
+      } finally {
+        setLoadingPlan(false);
+      }
+    }
+
     const next = generateDeterministicBudget({
       ...inputs,
       actualCategoryTotals: currentSummary.categoryTotals,
@@ -220,10 +264,11 @@ export default function BudgetStudioPage() {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-[#167D5A] hover:bg-[#126649] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+            disabled={loadingPlan}
+            className="w-full py-2.5 rounded-xl bg-[#167D5A] hover:bg-[#126649] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
-            Generate My AI Budget
+            {loadingPlan ? 'Analyzing Spending...' : 'Generate My AI Budget'}
           </button>
         </form>
 
@@ -309,11 +354,47 @@ export default function BudgetStudioPage() {
       </div>
 
       {/* AI Recommendation Card */}
+      {planError && (
+        <div className="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+          {planError}
+        </div>
+      )}
       <AIInsightCard
         title="AI Budget Recommendations"
-        badge="Editable AI Proposal"
-        message={aiRecommendationText}
+        badge={aiPlanMeta ? `Adaptive Split · ${aiPlanMeta.ai_source === 'llm' ? 'Live AI' : 'Data-Driven'}` : 'Editable AI Proposal'}
+        message={
+          aiPlanMeta
+            ? `${aiPlanMeta.explanation}${
+                aiPlanMeta.recommendations?.length
+                  ? ` Key actions: ${aiPlanMeta.recommendations.join(' · ')}`
+                  : ''
+              }`
+            : aiRecommendationText
+        }
       />
+
+      {aiPlanMeta?.recommended_allocation && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-4">
+            <p className="text-xs text-[#64748B]">Needs Allocation ({aiPlanMeta.recommended_allocation.needs_pct ?? 0}%)</p>
+            <p className="font-display font-bold text-lg text-[#172B25] dark:text-white mt-0.5">
+              {formatMoney(aiPlanMeta.recommended_allocation.needs)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-4">
+            <p className="text-xs text-[#64748B]">Wants Allocation ({aiPlanMeta.recommended_allocation.wants_pct ?? 0}%)</p>
+            <p className="font-display font-bold text-lg text-amber-600 mt-0.5">
+              {formatMoney(aiPlanMeta.recommended_allocation.wants)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-4">
+            <p className="text-xs text-[#64748B]">Target Savings ({aiPlanMeta.recommended_allocation.savings_pct ?? 0}%)</p>
+            <p className="font-display font-bold text-lg text-[#167D5A] mt-0.5">
+              {formatMoney(aiPlanMeta.recommended_allocation.savings)}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Editable Category Allocation Cards */}
       <div>

@@ -1,15 +1,24 @@
 import React from 'react';
 import { MessageSquarePlus, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { aiService } from '../../services/aiService';
 import AIChatWindow from '../../components/ai/AIChatWindow';
 
 export default function AssistantPage() {
-  const { aiThreads, setAiThreads, activeThreadId, setActiveThreadId, user } = useApp();
+  const {
+    aiThreads,
+    setAiThreads,
+    activeThreadId,
+    setActiveThreadId,
+    loadChatSessionMessages,
+    user,
+  } = useApp();
 
   const createNewConversation = () => {
     const newId = `thread_${Date.now()}`;
     const newThread = {
       id: newId,
+      isBackendSession: false,
       title: 'New Financial Chat',
       updatedAt: 'Just now',
       messages: [
@@ -25,12 +34,32 @@ export default function AssistantPage() {
     setActiveThreadId(newId);
   };
 
-  const deleteThread = (id) => {
-    if (aiThreads.length <= 1) return;
-    const remaining = aiThreads.filter((t) => t.id !== id);
+  const handleSelectThread = (thread) => {
+    setActiveThreadId(thread.id);
+    if (thread.isBackendSession) {
+      loadChatSessionMessages(thread.id);
+    }
+  };
+
+  const deleteThread = async (thread) => {
+    if (thread.isBackendSession) {
+      try {
+        await aiService.deleteChatSession(thread.id);
+      } catch {
+        // continue removing locally if session already missing
+      }
+    }
+    if (aiThreads.length <= 1) {
+      createNewConversation();
+      return;
+    }
+    const remaining = aiThreads.filter((t) => t.id !== thread.id);
     setAiThreads(remaining);
-    if (activeThreadId === id) {
+    if (activeThreadId === thread.id && remaining[0]) {
       setActiveThreadId(remaining[0].id);
+      if (remaining[0].isBackendSession) {
+        loadChatSessionMessages(remaining[0].id);
+      }
     }
   };
 
@@ -58,7 +87,7 @@ export default function AssistantPage() {
             return (
               <div
                 key={t.id}
-                onClick={() => setActiveThreadId(t.id)}
+                onClick={() => handleSelectThread(t)}
                 className={`group flex items-center justify-between gap-2 p-3 rounded-xl cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#E4F4EB] dark:bg-emerald-950/60 text-[#167D5A] dark:text-emerald-300'
@@ -74,7 +103,7 @@ export default function AssistantPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      deleteThread(t.id);
+                      deleteThread(t);
                     }}
                     className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:text-rose-600 transition-opacity cursor-pointer"
                     title="Delete thread"

@@ -22,6 +22,7 @@ import {
   registerGsapPlugins,
 } from '../../utils/gsapAnimations';
 import FinancialSummaryCard from '../../components/dashboard/FinancialSummaryCard';
+import FinancialHealthCard from '../../components/dashboard/FinancialHealthCard';
 import IncomeExpenseChart from '../../components/dashboard/IncomeExpenseChart';
 import SpendingChart from '../../components/dashboard/SpendingChart';
 import SavingsProgressCard from '../../components/dashboard/SavingsProgressCard';
@@ -29,6 +30,7 @@ import AIInsightCard from '../../components/common/AIInsightCard';
 import TransactionTable from '../../components/transactions/TransactionTable';
 import TransactionModal from '../../components/transactions/TransactionModal';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 
 registerGsapPlugins();
 
@@ -48,6 +50,11 @@ export default function DashboardPage() {
     addTransaction,
     formatMoney,
     setAssistantDrawerOpen,
+    aiInsights,
+    aiExecutiveSummary,
+    aiHealth,
+    loadingAi,
+    refreshAiIntelligence,
   } = useApp();
 
   const hasGoals = savingsGoalsList && savingsGoalsList.length > 0;
@@ -263,12 +270,58 @@ export default function DashboardPage() {
 
       {/* AI Insight Card */}
       <AIInsightCard
-        title="AI Financial Insight"
-        badge="AI-Generated Insight"
-        message={insightText}
+        title={aiInsights?.[0]?.title || 'AI Financial Insight'}
+        badge={USE_LIVE_BACKEND ? 'Live AI Analysis' : 'AI-Generated Insight'}
+        message={
+          USE_LIVE_BACKEND
+            ? aiExecutiveSummary || aiInsights?.[0]?.description || insightText
+            : insightText
+        }
         actionLabel="Ask FinMind AI how to optimize this"
         onAction={() => setAssistantDrawerOpen(true)}
       />
+
+      {USE_LIVE_BACKEND && aiInsights?.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {aiInsights.slice(0, 3).map((ins) => (
+            <div
+              key={ins.id}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-4 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#172B25] dark:text-slate-100">
+                  {ins.title}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                    ins.severity === 'high'
+                      ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                      : ins.severity === 'medium'
+                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'bg-[#E4F4EB] text-[#167D5A] dark:bg-emerald-950/60 dark:text-emerald-300'
+                  }`}
+                >
+                  {ins.severity}
+                </span>
+              </div>
+              <p className="text-xs text-[#64748B] dark:text-slate-400">{ins.description}</p>
+              {ins.recommendation && (
+                <p className="text-[11px] font-medium text-[#167D5A] dark:text-emerald-400">
+                  Tip: {ins.recommendation}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {USE_LIVE_BACKEND && (
+        <FinancialHealthCard
+          health={aiHealth}
+          loading={loadingAi}
+          onRefresh={() => refreshAiIntelligence({ analyze: true })}
+        />
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

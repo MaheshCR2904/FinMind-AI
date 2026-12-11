@@ -7,4 +7,19 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    chunkSizeWarningLimit: 550,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'charts-vendor': ['recharts'],
+          'motion-vendor': ['gsap', '@gsap/react', 'framer-motion', 'split-type'],
+          'ui-vendor': ['axios', 'lucide-react'],
+        },
+      },
+    },
+  },
 });

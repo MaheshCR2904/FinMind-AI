@@ -23,12 +23,15 @@ export default function AIChatWindow({ compact = false }) {
     aiThreads,
     setAiThreads,
     activeThreadId,
+    setActiveThreadId,
+    aiProviderStatus,
   } = useApp();
 
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
+  const [chatError, setChatError] = useState('');
   const endRef = useRef(null);
 
   const activeThread = aiThreads.find((t) => t.id === activeThreadId) || aiThreads[0];
@@ -42,6 +45,9 @@ export default function AIChatWindow({ compact = false }) {
     const clean = (textToSend ?? input).trim();
     if (!clean || isTyping) return;
 
+    setChatError('');
+    const currentThreadId = activeThread.id;
+    const isBackendSession = Boolean(activeThread?.isBackendSession);
     const nowTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     const userMsg = {
       id: `msg_${Date.now()}`,
@@ -52,7 +58,7 @@ export default function AIChatWindow({ compact = false }) {
 
     setAiThreads((prev) =>
       prev.map((t) =>
-        t.id === activeThread.id
+        t.id === currentThreadId
           ? {
               ...t,
               title: t.messages.length <= 1 ? clean.slice(0, 36) : t.title,
@@ -68,6 +74,7 @@ export default function AIChatWindow({ compact = false }) {
     try {
       const reply = await aiService.generateChatReply({
         prompt: clean,
+        sessionId: isBackendSession ? currentThreadId : undefined,
         summary: currentSummary,
         categoryTotals: currentSummary.categoryTotals,
         savingsGoal,
@@ -75,17 +82,31 @@ export default function AIChatWindow({ compact = false }) {
       });
 
       const botMsg = {
-        id: `msg_${Date.now() + 1}`,
+        id: reply.assistant_message?.id || `msg_${Date.now() + 1}`,
         role: 'assistant',
         timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         content: reply.content,
       };
 
+      const persistedSessionId = reply.session?.id;
       setAiThreads((prev) =>
         prev.map((t) =>
-          t.id === activeThread.id ? { ...t, messages: [...t.messages, botMsg] } : t
+          t.id === currentThreadId
+            ? {
+                ...t,
+                id: persistedSessionId || t.id,
+                isBackendSession: Boolean(persistedSessionId || t.isBackendSession),
+                title: reply.session?.title || t.title,
+                messages: [...t.messages, botMsg],
+              }
+            : t
         )
       );
+      if (persistedSessionId && persistedSessionId !== currentThreadId) {
+        setActiveThreadId(persistedSessionId);
+      }
+    } catch (err) {
+      setChatError(err.message || 'Could not reach FinMind AI assistant.');
     } finally {
       setIsTyping(false);
     }
@@ -159,7 +180,11 @@ export default function AIChatWindow({ compact = false }) {
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#E4F4EB] dark:bg-emerald-950/70 text-[#167D5A] dark:text-emerald-300">
             <Sparkles className="w-3 h-3" />
-            {USE_LIVE_BACKEND ? 'Live AI Connected' : 'Simulated AI · Context-Aware'}
+            {USE_LIVE_BACKEND
+              ? aiProviderStatus?.configured
+                ? `Live AI · ${aiProviderStatus.model}`
+                : 'Grounded AI · MongoDB Live'
+              : 'Simulated AI · Context-Aware'}
           </span>
           {!compact && (
             <span className="text-xs text-[#64748B] dark:text-slate-400 truncate">
@@ -199,6 +224,11 @@ export default function AIChatWindow({ compact = false }) {
               <span className="h-1.5 w-1.5 rounded-full bg-[#167D5A] animate-bounce [animation-delay:150ms]" />
               <span className="h-1.5 w-1.5 rounded-full bg-[#167D5A] animate-bounce [animation-delay:300ms]" />
             </div>
+          </div>
+        )}
+        {chatError && (
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300">
+            {chatError}
           </div>
         )}
         <div ref={endRef} />

@@ -19,6 +19,8 @@ import {
 import { useApp } from '../../context/AppContext';
 import { runWhatIfSimulation } from '../../utils/financialCalculations';
 import { aiService } from '../../services/aiService';
+import { analyticsService } from '../../services/analyticsService';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 import ScenarioSlider from '../../components/simulator/ScenarioSlider';
 import ScenarioComparison from '../../components/simulator/ScenarioComparison';
 import AIInsightCard from '../../components/common/AIInsightCard';
@@ -71,11 +73,33 @@ export default function SimulatorPage() {
   const [explaining, setExplaining] = useState(false);
   const [showComparison, setShowComparison] = useState(true);
   const [statusBanner, setStatusBanner] = useState('');
+  const [backendSimulation, setBackendSimulation] = useState(null);
   const comparisonRef = useRef(null);
 
   const handleRun = (customParams = params) => {
     const res = runWhatIfSimulation(baseline, customParams);
     setSimulationResult(res);
+    if (USE_LIVE_BACKEND) {
+      const simExpenses =
+        (Number(customParams.rent) || 0) +
+        (Number(customParams.food) || 0) +
+        (Number(customParams.travel) || 0) +
+        (Number(customParams.shopping) || 0) +
+        (Number(customParams.additionalCommitments) || 0) +
+        (Number(customParams.otherExpenses) || 0);
+      analyticsService
+        .simulate({
+          monthly_income: Number(customParams.monthlyIncome) || 0,
+          monthly_expenses: simExpenses,
+          savings_contribution_delta: Math.max(0, (Number(customParams.savingsTarget) || 0) - baseline.savingsTarget),
+          major_purchase_amount: Number(customParams.majorPurchase) || 0,
+          major_purchase_months: Number(customParams.majorPurchaseMonths) || 12,
+        })
+        .then((sim) => {
+          if (sim) setBackendSimulation(sim);
+        })
+        .catch(() => {});
+    }
   };
 
   const updateParam = (key, val) => {
@@ -144,11 +168,16 @@ export default function SimulatorPage() {
       {/* Header & Presets */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display font-bold text-xl text-[#172B25] dark:text-white">
-            What-If Financial Simulator
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="font-display font-bold text-xl text-[#172B25] dark:text-white">
+              What-If Financial Simulator
+            </h2>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              Hypothetical · Does Not Modify Real Records
+            </span>
+          </div>
           <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
-            All numbers are calculated deterministically in JavaScript before optional AI narrative explanation.
+            Simulate income, category budgets, and major purchases safely with 6-month and 12-month projections.
           </p>
         </div>
 
@@ -396,9 +425,17 @@ export default function SimulatorPage() {
               <div className="text-xs text-[#64748B] flex justify-between pt-2 border-t border-[#E5EAE7] dark:border-slate-800">
                 <span>Outflow: {formatMoney(simulationResult.simulated.expenses)}</span>
                 <span>
-                  {simulationResult.savingsGoalMet ? 'Goal Met' : 'Goal Shortfall'}
+                  6M: {formatMoney((backendSimulation?.simulated?.six_month_projection ?? simulationResult.simulated.monthlyBalance * 6))} · 12M: {formatMoney((backendSimulation?.simulated?.twelve_month_projection ?? simulationResult.simulated.monthlyBalance * 12))}
                 </span>
               </div>
+              {backendSimulation?.simulated?.months_to_goal !== null && backendSimulation?.simulated?.months_to_goal !== undefined && (
+                <p className="text-[11px] font-medium text-[#167D5A]">
+                  Estimated time to active savings goals: ~{backendSimulation.simulated.months_to_goal} month(s)
+                  {backendSimulation.simulated.months_saved_on_goal > 0
+                    ? ` (${backendSimulation.simulated.months_saved_on_goal} month(s) faster)`
+                    : ''}
+                </p>
+              )}
             </div>
           </div>
 

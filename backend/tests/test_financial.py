@@ -121,6 +121,11 @@ class FakeCollection:
                 return FakeDeleteResult(1)
         return FakeDeleteResult(0)
 
+    def delete_many(self, query):
+        before = len(self.docs)
+        self.docs = [d for d in self.docs if not self._matches(d, query)]
+        return FakeDeleteResult(before - len(self.docs))
+
 
 class FakeDatabase:
     def __init__(self):
@@ -132,6 +137,13 @@ class FakeDatabase:
         self.savings_goals = FakeCollection()
         self.financial_profiles = FakeCollection()
         self.user_settings = FakeCollection()
+        self.chat_sessions = FakeCollection()
+        self.chat_messages = FakeCollection()
+        self.ai_insights = FakeCollection()
+        self.financial_alerts = FakeCollection()
+        self.forecasts = FakeCollection()
+        self.reports = FakeCollection()
+        self.recurring_patterns = FakeCollection()
 
 
 class TestConfig(Config):

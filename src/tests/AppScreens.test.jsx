@@ -17,6 +17,9 @@ import ForecastPage from '../pages/dashboard/ForecastPage';
 import DocumentsPage from '../pages/dashboard/DocumentsPage';
 import ReportsPage from '../pages/dashboard/ReportsPage';
 import SettingsPage from '../pages/dashboard/SettingsPage';
+import AnalyticsPage from '../pages/dashboard/AnalyticsPage';
+import SpendingPatternsPage from '../pages/dashboard/SpendingPatternsPage';
+import ComparisonsPage from '../pages/dashboard/ComparisonsPage';
 
 function renderAtRoute(initialEntry, { authenticated = true } = {}) {
   if (authenticated) {
@@ -56,6 +59,9 @@ function renderAtRoute(initialEntry, { authenticated = true } = {}) {
             <Route path="forecast" element={<ForecastPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="patterns" element={<SpendingPatternsPage />} />
+            <Route path="comparisons" element={<ComparisonsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
@@ -189,5 +195,19 @@ describe('FinMind AI Screens Integration', () => {
 
     fireEvent.change(sortSelect, { target: { value: 'amount_asc' } });
     expect(sortSelect.value).toBe('amount_asc');
+  });
+
+  it('renders Phase 5 Analytics, Spending Patterns & Recurring, and Comparisons pages cleanly', async () => {
+    const phase5Routes = [
+      { path: '/dashboard/analytics', text: /Advanced Financial Analytics/i },
+      { path: '/dashboard/patterns', text: /Spending Pattern & Recurring Intelligence/i },
+      { path: '/dashboard/comparisons', text: /Financial Comparison Engine/i },
+    ];
+
+    for (const r of phase5Routes) {
+      const { unmount } = renderAtRoute(r.path);
+      expect(await screen.findByText(r.text)).toBeInTheDocument();
+      unmount();
+    }
   });
 });

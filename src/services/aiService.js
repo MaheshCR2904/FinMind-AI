@@ -1,27 +1,94 @@
-import apiClient from './apiClient';
+import apiClient, { USE_LIVE_BACKEND } from './apiClient';
 import { formatCurrency } from '../utils/formatters';
 
-// Phase 6 GenAI proxy flag (enable once Flask /api/ai/* routes are implemented)
-const USE_LIVE_AI_BACKEND = false;
+// Phase 4 GenAI proxy flag (automatically active when VITE_API_BASE_URL is configured)
+const USE_LIVE_AI_BACKEND = USE_LIVE_BACKEND;
 
 /**
  * AI Service Layer
- * Designed so the Flask backend proxies requests to Gemini / OpenAI without exposing API keys in the browser.
- * In prototype mode (no backend configured), deterministic financial context is synthesized locally
- * and clearly labeled as a Simulated AI Companion response.
+ * Proxies AI requests through the Flask /api/ai/* endpoints so API keys stay strictly on the server.
+ * When VITE_API_BASE_URL is unset (offline prototype / unit test mode), deterministic local fallbacks
+ * keep all UI interactions testable and clearly labeled.
  */
 export const aiService = {
-  async generateChatReply({ prompt, summary, categoryTotals, savingsGoal, currency = 'INR' }) {
+  async getStatus() {
     if (USE_LIVE_AI_BACKEND) {
-      const { data } = await apiClient.post('/ai/chat', {
-        prompt,
-        context: { summary, categoryTotals, savingsGoal },
-      });
-      return { content: data.reply, source: 'live-llm' };
+      const { data } = await apiClient.get('/ai/status');
+      return data.provider;
+    }
+    return { provider: 'simulated', model: 'deterministic', configured: false };
+  },
+
+  async analyzeFinances({ month } = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const { data } = await apiClient.post('/ai/analyze-finances', month ? { month } : {});
+      return data.analysis;
+    }
+    return null;
+  },
+
+  async fetchInsights({ refresh = false, month } = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const params = {};
+      if (refresh) params.refresh = 'true';
+      if (month) params.month = month;
+      const { data } = await apiClient.get('/ai/insights', { params });
+      return data;
+    }
+    return { insights: [], executive_summary: '', has_data: false, ai_source: 'simulated-ai' };
+  },
+
+  async recommendBudget(payload = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const { data } = await apiClient.post('/ai/budget-recommendations', payload);
+      return data.budget_plan;
+    }
+    return null;
+  },
+
+  async fetchChatHistory(sessionId) {
+    if (USE_LIVE_AI_BACKEND) {
+      const params = sessionId ? { session_id: sessionId } : {};
+      const { data } = await apiClient.get('/ai/chat/history', { params });
+      return data;
+    }
+    return null;
+  },
+
+  async deleteChatSession(sessionId) {
+    if (USE_LIVE_AI_BACKEND) {
+      const { data } = await apiClient.delete(`/ai/chat/history/${sessionId}`);
+      return data;
+    }
+    return { success: true };
+  },
+
+  async generateChatReply({
+    prompt,
+    sessionId,
+    month,
+    summary,
+    categoryTotals,
+    savingsGoal,
+    currency = 'INR',
+  }) {
+    if (USE_LIVE_AI_BACKEND) {
+      const body = { prompt };
+      if (sessionId) body.session_id = sessionId;
+      if (month) body.month = month;
+      const { data } = await apiClient.post('/ai/chat', body);
+      return {
+        content: data.reply,
+        session: data.session,
+        user_message: data.user_message,
+        assistant_message: data.assistant_message,
+        source: data.ai_source || 'live-llm',
+        provider: data.provider,
+      };
     }
 
-    // Simulate realistic latency
-    await new Promise((r) => setTimeout(r, 550));
+    // Offline unit-test / prototype mode
+    await new Promise((r) => setTimeout(r, 250));
 
     const q = prompt.toLowerCase();
     const fmt = (v) => formatCurrency(v, currency);
@@ -48,7 +115,6 @@ export const aiService = {
     } else if (q.includes('unnecessarily') || q.includes('reduce') || q.includes('cut')) {
       content = `Reviewing your verified ledger, Shopping (${fmt(shopping)}) increased 18% compared to last month and now accounts for ${Math.round((shopping / Math.max(1, expenses)) * 100)}% of your monthly expenses. Discretionary weekend dining and impulse accessories represent ~${fmt(Math.round(shopping * 0.4 + food * 0.15))} in recoverable cash flow without affecting essentials like Rent or Education.`;
     } else if (q.includes('laptop') || q.includes('60,000') || q.includes('60000') || q.includes('afford')) {
-      const monthsNeeded = balance > 0 ? Math.ceil(60000 / Math.max(1, balance - 2000)) : 12;
       content = `Based on your current monthly surplus of ${fmt(balance)}, buying a ${fmt(60000)} laptop outright would exceed one month's cash flow, though your existing savings could cover part of it. If you set aside ${fmt(Math.min(balance, 7500))}/month or use a 12-month no-cost plan (${fmt(5000)}/mo), it stays within your budget—provided you keep Shopping below ${fmt(2500)}/mo.`;
     } else if (q.includes('compare')) {
       content = `Month-over-month comparison: December expenses are ${fmt(expenses)} vs November's ${fmt(17114)} (+5.2%). Essential costs (Rent, Food, Education) stayed stable, while Shopping rose by 18% (${fmt(3814)} → ${fmt(shopping)}).`;
@@ -62,12 +128,54 @@ export const aiService = {
     };
   },
 
-  async explainScenario({ result, currency = 'INR' }) {
+  async categorizeExpense({ description, type = 'expense', amount } = {}) {
     if (USE_LIVE_AI_BACKEND) {
-      const { data } = await apiClient.post('/ai/explain-scenario', { result });
-      return { explanation: data.explanation, source: 'live-llm' };
+      const { data } = await apiClient.post('/ai/categorize-expense', {
+        description,
+        type,
+        amount,
+      });
+      return data;
     }
-    await new Promise((r) => setTimeout(r, 400));
+    return null;
+  },
+
+  async fetchFinancialHealth({ month } = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const params = month ? { month } : {};
+      const { data } = await apiClient.get('/ai/financial-health', { params });
+      return data.financial_health;
+    }
+    return null;
+  },
+
+  async fetchAlerts({ month } = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const params = month ? { month } : {};
+      const { data } = await apiClient.get('/ai/alerts', { params });
+      return data;
+    }
+    return { alerts: [], unread_count: 0, notifications_enabled: true };
+  },
+
+  async markAlertRead(alertId) {
+    if (USE_LIVE_AI_BACKEND) {
+      const { data } = await apiClient.put(`/ai/alerts/${alertId}/read`);
+      return data.alert;
+    }
+    return null;
+  },
+
+  async fetchForecasts({ month } = {}) {
+    if (USE_LIVE_AI_BACKEND) {
+      const params = month ? { month } : {};
+      const { data } = await apiClient.get('/ai/forecasts', { params });
+      return data.forecast;
+    }
+    return null;
+  },
+
+  async explainScenario({ result, currency = 'INR' }) {
     const fmt = (v) => formatCurrency(v, currency);
     const delta = result.monthlyDelta;
     const status = result.savingsGoalMet
@@ -86,10 +194,6 @@ export const aiService = {
   },
 
   async explainDigitalTwin({ twin, currency = 'INR' }) {
-    if (USE_LIVE_AI_BACKEND) {
-      const { data } = await apiClient.post('/ai/explain-twin', { twin });
-      return { explanation: data.explanation, source: 'live-llm' };
-    }
     const fmt = (v) => formatCurrency(v, currency);
     const totalOutflowPct =
       twin.monthlyIncome > 0 ? Math.round((twin.totalMonthlyOutflow / twin.monthlyIncome) * 100) : 0;

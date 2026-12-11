@@ -85,6 +85,13 @@ class FakeDatabase:
         self.savings_goals = FakeCollection()
         self.financial_profiles = FakeCollection()
         self.user_settings = FakeCollection()
+        self.chat_sessions = FakeCollection()
+        self.chat_messages = FakeCollection()
+        self.ai_insights = FakeCollection()
+        self.financial_alerts = FakeCollection()
+        self.forecasts = FakeCollection()
+        self.reports = FakeCollection()
+        self.recurring_patterns = FakeCollection()
 
 
 class TestConfig(Config):

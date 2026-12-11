@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { X, ArrowDownLeft, ArrowUpRight, Sparkles } from 'lucide-react';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../utils/financialCalculations';
+import { aiService } from '../../services/aiService';
+import { USE_LIVE_BACKEND } from '../../services/apiClient';
 
 export default function TransactionModal({
   isOpen,
@@ -22,6 +24,8 @@ export default function TransactionModal({
     notes: '',
   });
   const [error, setError] = useState('');
+  const [categoryEditedManually, setCategoryEditedManually] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState(null);
 
   useEffect(() => {
     if (initialData) {
@@ -34,6 +38,7 @@ export default function TransactionModal({
         paymentMethod: initialData.paymentMethod || 'UPI',
         notes: initialData.notes || initialData.description || '',
       });
+      setCategoryEditedManually(true);
     } else {
       setForm({
         title: '',
@@ -44,9 +49,42 @@ export default function TransactionModal({
         paymentMethod: defaultType === 'income' ? 'NEFT Bank Transfer' : 'UPI',
         notes: '',
       });
+      setCategoryEditedManually(false);
     }
+    setAiSuggestion(null);
     setError('');
   }, [initialData, defaultType, isOpen, todayIso]);
+
+  useEffect(() => {
+    if (!isOpen || !USE_LIVE_BACKEND || initialData || categoryEditedManually) return;
+    const text = form.title.trim();
+    if (text.length < 3) {
+      setAiSuggestion(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await aiService.categorizeExpense({
+          description: text,
+          type: form.type,
+          amount: form.amount ? Number(form.amount) : undefined,
+        });
+        if (!cancelled && res?.suggested_category) {
+          setAiSuggestion(res);
+          setForm((prev) => ({ ...prev, category: res.suggested_category }));
+        }
+      } catch {
+        // Silent fallback so manual selection always remains responsive
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.title, form.type, form.amount, isOpen, initialData, categoryEditedManually]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -195,12 +233,26 @@ export default function TransactionModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#172B25] dark:text-slate-300 mb-1.5">
-                    Category
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5 gap-2">
+                    <label className="block text-xs font-medium text-[#172B25] dark:text-slate-300">
+                      Category
+                    </label>
+                    {aiSuggestion && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E4F4EB] dark:bg-emerald-950/60 text-[#167D5A] dark:text-emerald-300 text-[10px] font-semibold"
+                        title={aiSuggestion.reason}
+                      >
+                        <Sparkles className="w-2.5 h-2.5" />
+                        AI Suggested
+                      </span>
+                    )}
+                  </div>
                   <select
                     value={form.category}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    onChange={(e) => {
+                      setCategoryEditedManually(true);
+                      setForm((f) => ({ ...f, category: e.target.value }));
+                    }}
                     className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC]/60 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-[#172B25] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#167D5A]/30 focus:border-[#167D5A]"
                   >
                     {(form.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((cat) => (
