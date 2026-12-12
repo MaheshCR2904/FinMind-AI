@@ -26,6 +26,8 @@ def ensure_indexes(db):
         db.revoked_tokens.create_index([('expires_at', ASCENDING)], expireAfterSeconds=0, name='ttl_revoked_expires')
         db.password_reset_tokens.create_index([('token_hash', ASCENDING)], unique=True, name='uniq_reset_token_hash')
         db.password_reset_tokens.create_index([('expires_at', ASCENDING)], expireAfterSeconds=0, name='ttl_reset_expires')
+        db.email_verification_codes.create_index([('email', ASCENDING), ('created_at', DESCENDING)], name='idx_verify_email_created')
+        db.email_verification_codes.create_index([('expires_at', ASCENDING)], expireAfterSeconds=0, name='ttl_verify_expires')
 
         # Phase 3 Financial collections indexes
         db.transactions.create_index([('user_id', ASCENDING), ('date', DESCENDING)], name='idx_tx_user_date')

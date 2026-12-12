@@ -391,6 +391,19 @@ export function AppProvider({ children }) {
     return res;
   };
 
+  const verifyEmail = async (payload) => {
+    const res = await authService.verifyEmail(payload);
+    if (res?.user) {
+      setUser(res.user);
+      setIsAuthenticated(true);
+    }
+    return res;
+  };
+
+  const resendVerification = async (email) => {
+    return authService.resendVerification(email);
+  };
+
   const loginDemo = async () => {
     return login({ email: DEFAULT_USER.email, password: 'demo-password' });
   };
@@ -601,6 +614,8 @@ export function AppProvider({ children }) {
     authLoading,
     login,
     register,
+    verifyEmail,
+    resendVerification,
     loginDemo,
     logout,
     changePassword,

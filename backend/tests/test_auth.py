@@ -74,6 +74,12 @@ class FakeCollection:
                 new_doc.update(update['$set'])
             self.insert_one(new_doc)
 
+    def delete_one(self, query):
+        for idx, doc in enumerate(self.docs):
+            if self._matches(doc, query):
+                self.docs.pop(idx)
+                return
+
 
 class FakeDatabase:
     def __init__(self, name='finmind_ai_test'):
@@ -81,6 +87,7 @@ class FakeDatabase:
         self.users = FakeCollection()
         self.revoked_tokens = FakeCollection()
         self.password_reset_tokens = FakeCollection()
+        self.email_verification_codes = FakeCollection()
         self.transactions = FakeCollection()
         self.savings_goals = FakeCollection()
         self.financial_profiles = FakeCollection()
@@ -106,6 +113,8 @@ class TestConfig(Config):
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=15)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     MONGO_URI = ''
+    REQUIRE_EMAIL_VERIFICATION = False
+    EMAIL_CHECK_MX = False
 
 
 @pytest.fixture()
@@ -324,3 +333,81 @@ def test_change_password_and_forgot_reset_password_foundation(test_env):
         ).status_code
         == 400
     )
+
+
+def test_email_verification_otp_flow_and_lowercase_normalization(monkeypatch):
+    import services.auth_service as auth_srv
+
+    sent_emails = []
+
+    def fake_send_code(to_email, user_name, code, expires_minutes=10):
+        sent_emails.append({'to': to_email, 'name': user_name, 'code': code, 'exp': expires_minutes})
+        return True
+
+    monkeypatch.setattr(auth_srv, 'is_email_configured', lambda: True)
+    monkeypatch.setattr(auth_srv, 'send_verification_code_email', fake_send_code)
+
+    class VerifyConfig(TestConfig):
+        REQUIRE_EMAIL_VERIFICATION = True
+
+    fake_db = FakeDatabase()
+    app = create_app(VerifyConfig)
+    set_test_db(fake_db)
+    client = app.test_client()
+
+    try:
+        # Uppercase input normalizes to lowercase and triggers real 6-digit OTP email
+        reg_res = client.post(
+            '/api/auth/register',
+            json={'name': 'Mahesh', 'email': 'Mahesh@GMAIL.com', 'password': 'StrongPassword123'},
+        )
+        assert reg_res.status_code == 201
+        reg_data = reg_res.get_json()
+        assert reg_data['user']['email'] == 'mahesh@gmail.com'
+        assert reg_data['verification_required'] is True
+        assert reg_data['email_sent'] is True
+        assert len(sent_emails) == 1
+        assert sent_emails[0]['to'] == 'mahesh@gmail.com'
+        otp_code = sent_emails[0]['code']
+        assert len(otp_code) == 6 and otp_code.isdigit()
+
+        # Verification code in MongoDB must be hashed, never plaintext
+        code_doc = fake_db.email_verification_codes.find_one({'email': 'mahesh@gmail.com'})
+        assert code_doc is not None
+        assert code_doc['code_hash'] != otp_code
+
+        # Login before verifying email is blocked cleanly (403 EMAIL_NOT_VERIFIED)
+        blocked = client.post(
+            '/api/auth/login',
+            json={'email': 'mahesh@gmail.com', 'password': 'StrongPassword123'},
+        )
+        assert blocked.status_code == 403
+        assert blocked.get_json()['code'] == 'EMAIL_NOT_VERIFIED'
+        assert len(sent_emails) == 2
+        latest_code = sent_emails[-1]['code']
+
+        # Wrong code fails
+        bad_verify = client.post(
+            '/api/auth/verify-email',
+            json={'email': 'mahesh@gmail.com', 'code': '000000' if latest_code != '000000' else '111111'},
+        )
+        assert bad_verify.status_code == 400
+
+        # Correct 6-digit code verifies account and returns JWT tokens
+        ok_verify = client.post(
+            '/api/auth/verify-email',
+            json={'email': 'Mahesh@gmail.com', 'code': latest_code},
+        )
+        assert ok_verify.status_code == 200
+        v_data = ok_verify.get_json()
+        assert v_data['user']['email_verified'] is True
+        assert v_data['access_token']
+
+        # Login succeeds once verified
+        ok_login = client.post(
+            '/api/auth/login',
+            json={'email': 'mahesh@gmail.com', 'password': 'StrongPassword123'},
+        )
+        assert ok_login.status_code == 200
+    finally:
+        set_test_db(None)

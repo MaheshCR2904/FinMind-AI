@@ -1,24 +1,27 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ArrowRight, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, MailCheck, RefreshCw, Sparkles } from 'lucide-react';
 import BrandLogo from '../../components/common/BrandLogo';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { useApp } from '../../context/AppContext';
 import { USE_LIVE_BACKEND } from '../../services/apiClient';
 
 export default function LoginPage() {
-  const { login, loginDemo } = useApp();
+  const { login, loginDemo, verifyEmail, resendVerification } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
 
   const redirectTo = location.state?.from?.pathname || '/dashboard';
 
   const [email, setEmail] = useState(
-    location.state?.email || (USE_LIVE_BACKEND ? '' : 'mahesh@finmind.ai')
+    (location.state?.email || (USE_LIVE_BACKEND ? '' : 'mahesh@finmind.ai')).toLowerCase()
   );
   const [password, setPassword] = useState(USE_LIVE_BACKEND ? '' : 'FinMind@2026');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(location.state?.registeredMessage || '');
   const [loading, setLoading] = useState(false);
@@ -28,8 +31,11 @@ export default function LoginPage() {
     setError('');
     setSuccess('');
 
-    if (!email.trim() || !email.includes('@')) {
-      setError('Please enter a valid email address.');
+    const normalizedEmail = email.trim().toLowerCase();
+    setEmail(normalizedEmail);
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail)) {
+      setError('Please enter a valid lowercase email address.');
       return;
     }
     if (!password || password.length < 6) {
@@ -39,13 +45,52 @@ export default function LoginPage() {
 
     try {
       setLoading(true);
-      await login({ email: email.trim(), password, rememberMe });
+      await login({ email: normalizedEmail, password, rememberMe });
       setSuccess('Signed in successfully! Redirecting to your workspace...');
       setTimeout(() => navigate(redirectTo, { replace: true }), 350);
     } catch (err) {
-      setError(err.message || 'Unable to sign in.');
+      if (err.verificationRequired || err.code === 'EMAIL_NOT_VERIFIED') {
+        setOtpStep(true);
+        setSuccess(err.message || `Enter the 6-digit confirmation code sent to ${normalizedEmail}.`);
+      } else {
+        setError(err.message || 'Unable to sign in.');
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    const cleanCode = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError('Please enter the 6-digit confirmation code from your email.');
+      return;
+    }
+    try {
+      setLoading(true);
+      await verifyEmail({ email: email.trim().toLowerCase(), code: cleanCode, rememberMe });
+      setSuccess('Email confirmed! Redirecting to your workspace...');
+      setTimeout(() => navigate(redirectTo, { replace: true }), 350);
+    } catch (err) {
+      setError(err.message || 'Invalid or expired confirmation code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setError('');
+    try {
+      setResending(true);
+      const res = await resendVerification(email.trim().toLowerCase());
+      setSuccess(res.message || 'A fresh confirmation code has been sent to your email.');
+    } catch (err) {
+      setError(err.message || 'Could not resend confirmation code.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -85,6 +130,63 @@ export default function LoginPage() {
           </div>
         )}
 
+        {otpStep ? (
+          <form onSubmit={handleVerifyCode} noValidate className="space-y-4">
+            <div className="rounded-xl bg-[#F7F9FC] dark:bg-slate-800 border border-[#E5EAE7] dark:border-slate-700 p-3.5 flex items-center gap-3">
+              <MailCheck className="w-5 h-5 text-[#167D5A] shrink-0" />
+              <div className="text-xs text-[#64748B] dark:text-slate-300">
+                Confirming <span className="font-semibold text-[#172B25] dark:text-white">{email}</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#172B25] dark:text-slate-300 mb-1.5">
+                6-Digit Confirmation Code
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                className="w-full text-center tracking-[0.4em] font-mono text-lg rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC]/60 dark:bg-slate-800 px-3.5 py-2.5 text-[#172B25] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#167D5A]/30 focus:border-[#167D5A]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-2.5 rounded-xl bg-[#167D5A] hover:bg-[#126649] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {loading ? 'Confirming...' : 'Verify & Sign In'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={handleResendCode}
+                disabled={resending}
+                className="inline-flex items-center gap-1 font-semibold text-[#167D5A] hover:underline cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+                {resending ? 'Resending...' : 'Resend Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpStep(false);
+                  setOtpCode('');
+                  setError('');
+                }}
+                className="text-[#64748B] hover:text-[#172B25] dark:hover:text-white cursor-pointer"
+              >
+                Back to Sign In
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-[#172B25] dark:text-slate-300 mb-1.5">
@@ -93,8 +195,11 @@ export default function LoginPage() {
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="mahesh@finmind.ai"
+              onChange={(e) => setEmail(e.target.value.toLowerCase())}
+              placeholder="you@gmail.com"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               className="w-full rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC]/60 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-[#172B25] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#167D5A]/30 focus:border-[#167D5A]"
             />
           </div>
@@ -149,6 +254,7 @@ export default function LoginPage() {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+        )}
 
         <div className="mt-4 pt-4 border-t border-[#E5EAE7] dark:border-slate-800 space-y-3">
           {!USE_LIVE_BACKEND && (

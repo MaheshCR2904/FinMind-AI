@@ -134,8 +134,14 @@ apiClient.interceptors.response.use(
       }
     }
 
-    const message = error?.response?.data?.message || error.message || 'Network request failed';
-    return Promise.reject(new Error(message));
+    const payload = error?.response?.data;
+    const message = payload?.message || error.message || 'Network request failed';
+    const wrapped = new Error(message);
+    wrapped.status = error?.response?.status;
+    wrapped.code = payload?.code;
+    wrapped.verificationRequired = Boolean(payload?.verification_required);
+    wrapped.email = payload?.email;
+    return Promise.reject(wrapped);
   }
 );
 

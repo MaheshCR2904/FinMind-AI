@@ -53,8 +53,26 @@ class Config:
     RATELIMIT_ENABLED = _parse_bool(os.getenv('RATELIMIT_ENABLED'), default=True)
     RATELIMIT_STORAGE_URI = os.getenv('RATELIMIT_STORAGE_URI', 'memory://')
 
-    # Password reset email delivery flag (SMTP not configured by default)
-    EMAIL_DELIVERY_CONFIGURED = bool(os.getenv('SMTP_HOST', '').strip())
+    # Email delivery & verification OTP configuration (Gmail SMTP / custom SMTP / Resend)
+    RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
+    SMTP_HOST = os.getenv('SMTP_HOST', '').strip()
+    SMTP_PORT = _parse_int(os.getenv('SMTP_PORT'), 587)
+    SMTP_USER = os.getenv('SMTP_USER', '').strip()
+    SMTP_PASSWORD = os.getenv('SMTP_PASSWORD', '').strip()
+    SMTP_FROM = os.getenv('SMTP_FROM', '').strip()
+    EMAIL_FROM = os.getenv('EMAIL_FROM', '').strip()
+    SMTP_USE_SSL = _parse_bool(os.getenv('SMTP_USE_SSL'), default=False)
+    EMAIL_DELIVERY_CONFIGURED = bool(
+        RESEND_API_KEY or (SMTP_HOST and (SMTP_USER and SMTP_PASSWORD or SMTP_HOST in ('localhost', '127.0.0.1')))
+    )
+    REQUIRE_EMAIL_VERIFICATION = _parse_bool(
+        os.getenv('REQUIRE_EMAIL_VERIFICATION'),
+        default=EMAIL_DELIVERY_CONFIGURED,
+    )
+    EMAIL_CHECK_MX = _parse_bool(os.getenv('EMAIL_CHECK_MX'), default=False)
+    EMAIL_VERIFICATION_EXPIRES_MINUTES = _parse_int(
+        os.getenv('EMAIL_VERIFICATION_EXPIRES_MINUTES'), 10
+    )
     PASSWORD_RESET_EXPIRES_MINUTES = _parse_int(
         os.getenv('PASSWORD_RESET_EXPIRES_MINUTES'), 15
     )

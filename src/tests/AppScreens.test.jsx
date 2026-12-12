@@ -7,6 +7,7 @@ import { GuestOnlyRoute, ProtectedRoute } from '../components/auth/ProtectedRout
 import DashboardLayout from '../components/layout/DashboardLayout';
 import LandingPage from '../pages/LandingPage';
 import LoginPage from '../pages/auth/LoginPage';
+import RegisterPage from '../pages/auth/RegisterPage';
 import DashboardPage from '../pages/dashboard/DashboardPage';
 import TransactionsPage from '../pages/dashboard/TransactionsPage';
 import BudgetStudioPage from '../pages/dashboard/BudgetStudioPage';
@@ -40,6 +41,14 @@ function renderAtRoute(initialEntry, { authenticated = true } = {}) {
             element={
               <GuestOnlyRoute>
                 <LoginPage />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <GuestOnlyRoute>
+                <RegisterPage />
               </GuestOnlyRoute>
             }
           />
@@ -84,10 +93,10 @@ describe('FinMind AI Screens Integration', () => {
   it('validates Login Page inputs when unauthenticated', async () => {
     renderAtRoute('/login', { authenticated: false });
     expect(screen.getByText(/Welcome back/i)).toBeInTheDocument();
-    const emailInput = screen.getByPlaceholderText('mahesh@finmind.ai');
+    const emailInput = screen.getByPlaceholderText('you@gmail.com');
     fireEvent.change(emailInput, { target: { value: 'invalid-email' } });
     fireEvent.click(screen.getByRole('button', { name: /^Sign In$/i }));
-    expect(await screen.findByText(/valid email address/i)).toBeInTheDocument();
+    expect(await screen.findByText(/valid.*email address/i)).toBeInTheDocument();
   });
 
   it('redirects unauthenticated users away from protected dashboard routes to login', async () => {
@@ -212,5 +221,12 @@ describe('FinMind AI Screens Integration', () => {
       expect(await screen.findByText(r.text)).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it('auto-lowercases uppercase email input on Register Page', () => {
+    renderAtRoute('/register', { authenticated: false });
+    const emailInput = screen.getByPlaceholderText('you@gmail.com');
+    fireEvent.change(emailInput, { target: { value: 'Mahesh@GMAIL.com' } });
+    expect(emailInput.value).toBe('mahesh@gmail.com');
   });
 });

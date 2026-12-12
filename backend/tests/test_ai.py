@@ -122,6 +122,7 @@ class FakeDatabase:
         self.users = FakeCollection()
         self.revoked_tokens = FakeCollection()
         self.password_reset_tokens = FakeCollection()
+        self.email_verification_codes = FakeCollection()
         self.transactions = FakeCollection()
         self.savings_goals = FakeCollection()
         self.financial_profiles = FakeCollection()

@@ -116,8 +116,9 @@ function normalizeUser(rawUser) {
 
 export const authService = {
   async login({ email, password, rememberMe = true }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
     if (USE_LIVE_BACKEND) {
-      const { data } = await apiClient.post('/auth/login', { email, password });
+      const { data } = await apiClient.post('/auth/login', { email: cleanEmail, password });
       const user = normalizeUser(data.user);
       tokenStorage.setTokens({
         accessToken: data.access_token,
@@ -128,8 +129,8 @@ export const authService = {
       return { user, access_token: data.access_token, refresh_token: data.refresh_token };
     }
 
-    if (!email || !password) throw new Error('Email and password are required.');
-    const user = { ...DEFAULT_USER, email };
+    if (!cleanEmail || !password) throw new Error('Email and password are required.');
+    const user = { ...DEFAULT_USER, email: cleanEmail };
     tokenStorage.setTokens({
       accessToken: 'demo_jwt_token_finmind',
       refreshToken: 'demo_refresh_token_finmind',
@@ -140,27 +141,59 @@ export const authService = {
   },
 
   async register({ fullName, email, password }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
     if (USE_LIVE_BACKEND) {
       const { data } = await apiClient.post('/auth/register', {
         name: fullName.trim(),
-        email,
+        email: cleanEmail,
         password,
       });
       return {
         success: data.success,
         message: data.message,
         user: normalizeUser(data.user),
+        verification_required: Boolean(data.verification_required),
+        email_sent: Boolean(data.email_sent),
       };
     }
 
-    const user = normalizeUser({ fullName, email });
+    const user = normalizeUser({ fullName, email: cleanEmail });
     tokenStorage.setTokens({
       accessToken: 'demo_jwt_token_finmind',
       refreshToken: 'demo_refresh_token_finmind',
       rememberMe: true,
     });
     writeLocal(STORAGE_KEYS.USER, user);
-    return { success: true, message: 'Account created successfully', user };
+    return { success: true, message: 'Account created successfully', user, verification_required: false };
+  },
+
+  async verifyEmail({ email, code, rememberMe = true }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (USE_LIVE_BACKEND) {
+      const { data } = await apiClient.post('/auth/verify-email', {
+        email: cleanEmail,
+        code: String(code || '').trim(),
+      });
+      const user = normalizeUser(data.user);
+      tokenStorage.setTokens({
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        rememberMe,
+      });
+      writeLocal(STORAGE_KEYS.USER, user);
+      return { user, message: data.message, access_token: data.access_token, refresh_token: data.refresh_token };
+    }
+    const stored = this.getStoredUser() || { ...DEFAULT_USER, email: cleanEmail };
+    return { user: stored, message: 'Email verified.' };
+  },
+
+  async resendVerification(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (USE_LIVE_BACKEND) {
+      const { data } = await apiClient.post('/auth/resend-verification', { email: cleanEmail });
+      return data;
+    }
+    return { success: true, message: 'Verification code resent.' };
   },
 
   async fetchMe() {

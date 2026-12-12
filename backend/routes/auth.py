@@ -15,9 +15,12 @@ from services.auth_service import (
     create_password_reset_request,
     get_user_by_id,
     register_user,
+    resend_verification_code,
     reset_password_with_token,
     revoke_token,
+    verify_email_code,
 )
+from services.email_service import is_email_configured
 
 logger = logging.getLogger(__name__)
 
@@ -41,14 +44,21 @@ def register():
     password = data.get('password')
 
     try:
-        user, err, status = register_user(name, email, password)
+        user, meta, err, status = register_user(name, email, password)
         if err:
-            return jsonify({'success': False, 'message': err}), status
+            return jsonify({'success': False, 'message': err, **(meta or {})}), status
 
+        verification_required = bool(meta.get('verification_required'))
+        message = (
+            'Account created. Enter the 6-digit confirmation code sent to your email.'
+            if verification_required
+            else 'Account created successfully'
+        )
         return jsonify({
             'success': True,
-            'message': 'Account created successfully',
+            'message': message,
             'user': user,
+            **meta,
         }), 201
     except Exception as exc:
         logger.exception('Registration error: %s', exc)
@@ -66,9 +76,9 @@ def login():
     password = data.get('password')
 
     try:
-        user, err, status = authenticate_user(email, password)
+        user, meta, err, status = authenticate_user(email, password)
         if err:
-            return jsonify({'success': False, 'message': err}), status
+            return jsonify({'success': False, 'message': err, **(meta or {})}), status
 
         access_token = create_access_token(identity=user['id'])
         refresh_token = create_refresh_token(identity=user['id'])
@@ -83,6 +93,48 @@ def login():
     except Exception as exc:
         logger.exception('Login error: %s', exc)
         return jsonify({'success': False, 'message': 'Unable to complete sign in.'}), 500
+
+
+@auth_bp.post('/verify-email')
+@limiter.limit('15 per minute')
+def verify_email():
+    data = _json_payload()
+    if not data:
+        return jsonify({'success': False, 'message': 'Invalid or missing JSON payload.'}), 400
+
+    email = data.get('email')
+    code = data.get('code') or data.get('otp')
+    user, err, status = verify_email_code(email, code)
+    if err:
+        return jsonify({'success': False, 'message': err}), status
+
+    access_token = create_access_token(identity=user['id'])
+    refresh_token = create_refresh_token(identity=user['id'])
+    return jsonify({
+        'success': True,
+        'message': 'Email confirmed successfully! Signing you in.',
+        'user': user,
+        'access_token': access_token,
+        'refresh_token': refresh_token,
+    }), 200
+
+
+@auth_bp.post('/resend-verification')
+@limiter.limit('5 per minute')
+def resend_verification():
+    data = _json_payload()
+    if not data:
+        return jsonify({'success': False, 'message': 'Invalid or missing JSON payload.'}), 400
+
+    ok, err, status = resend_verification_code(data.get('email'))
+    if not ok:
+        return jsonify({'success': False, 'message': err}), status
+
+    return jsonify({
+        'success': True,
+        'email_delivery_configured': is_email_configured(),
+        'message': 'If an unverified account matches this email, a fresh 6-digit code has been sent.',
+    }), 200
 
 
 @auth_bp.post('/refresh')
