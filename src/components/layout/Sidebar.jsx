@@ -13,6 +13,7 @@ import {
   PieChart,
   Activity,
   GitCompareArrows,
+  Link2,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -22,6 +23,7 @@ import BrandLogo from '../common/BrandLogo';
 
 export const NAV_ITEMS = [
   { label: 'Overview', path: '/dashboard', icon: LayoutDashboard, end: true },
+  { label: 'FinMind Connect', path: '/dashboard/connected-accounts', icon: Link2 },
   { label: 'Transactions', path: '/dashboard/transactions', icon: ArrowLeftRight },
   { label: 'Advanced Analytics', path: '/dashboard/analytics', icon: PieChart },
   { label: 'Spending & Recurring', path: '/dashboard/patterns', icon: Activity },

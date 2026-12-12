@@ -15,20 +15,30 @@ INCOME_CATEGORIES = [
 
 EXPENSE_CATEGORIES = [
     'Food',
+    'Food and Dining',
+    'Groceries',
     'Transportation',
     'Travel',
     'Shopping',
     'Education',
     'Healthcare',
     'Entertainment',
+    'Housing',
     'Bills',
+    'Bills and Utilities',
+    'Subscriptions',
     'Rent',
     'Savings',
     'Other Expenses',
     'Other',
 ]
 
-VALID_TYPES = {'income', 'expense'}
+TRANSFER_CATEGORIES = [
+    'Transfers',
+]
+
+VALID_TYPES = {'income', 'expense', 'transfer'}
+VALID_SOURCES = {'manual', 'account_aggregator', 'statement_import'}
 
 
 def utc_now():
@@ -47,6 +57,16 @@ def serialize_transaction(doc):
         'notes': doc.get('description', ''),
         'paymentMethod': doc.get('payment_method', 'UPI'),
         'date': doc['date'],
+        'source': doc.get('source', 'manual'),
+        'source_account_id': doc.get('source_account_id', ''),
+        'external_transaction_id': doc.get('external_transaction_id', ''),
+        'transaction_reference': doc.get('transaction_reference', ''),
+        'merchant_name': doc.get('merchant_name', ''),
+        'original_description': doc.get('original_description', ''),
+        'confidence_score': doc.get('confidence_score', 1.0),
+        'import_batch_id': doc.get('import_batch_id', ''),
+        'verification_status': doc.get('verification_status', 'verified'),
+        'user_modified_category': bool(doc.get('user_modified_category', False)),
         'created_at': doc['created_at'].isoformat() if isinstance(doc.get('created_at'), datetime) else doc.get('created_at'),
         'updated_at': doc['updated_at'].isoformat() if isinstance(doc.get('updated_at'), datetime) else doc.get('updated_at'),
     }
@@ -80,7 +100,7 @@ def _validate_transaction_payload(data, partial=False):
     if not partial or 'type' in data:
         tx_type = str(data.get('type', '')).strip().lower()
         if tx_type not in VALID_TYPES:
-            return None, "Transaction type must be 'income' or 'expense'."
+            return None, "Transaction type must be 'income', 'expense', or 'transfer'."
         cleaned['type'] = tx_type
 
     if not partial or 'title' in data:
@@ -117,6 +137,31 @@ def _validate_transaction_payload(data, partial=False):
         pm = data.get('payment_method') or data.get('paymentMethod') or 'UPI'
         cleaned['payment_method'] = str(pm).strip()[:50]
 
+    if 'source' in data or not partial:
+        src = str(data.get('source', 'manual') or 'manual').strip().lower()
+        cleaned['source'] = src if src in VALID_SOURCES else 'manual'
+
+    for opt_str, max_len in (
+        ('source_account_id', 80),
+        ('external_transaction_id', 120),
+        ('transaction_reference', 120),
+        ('merchant_name', 120),
+        ('original_description', 400),
+        ('import_batch_id', 80),
+        ('verification_status', 30),
+    ):
+        if opt_str in data:
+            cleaned[opt_str] = str(data.get(opt_str) or '').strip()[:max_len]
+
+    if 'confidence_score' in data:
+        try:
+            cleaned['confidence_score'] = max(0.0, min(1.0, round(float(data.get('confidence_score')), 2)))
+        except (TypeError, ValueError):
+            pass
+
+    if 'user_modified_category' in data:
+        cleaned['user_modified_category'] = bool(data.get('user_modified_category'))
+
     return cleaned, None
 
 
@@ -128,6 +173,14 @@ def list_transactions(user_id, filters=None):
     tx_type = str(filters.get('type', '')).strip().lower()
     if tx_type in VALID_TYPES:
         query['type'] = tx_type
+
+    source_filter = str(filters.get('source', '')).strip().lower()
+    if source_filter in VALID_SOURCES:
+        query['source'] = source_filter
+
+    account_filter = str(filters.get('source_account_id', '')).strip()
+    if account_filter:
+        query['source_account_id'] = account_filter
 
     category = str(filters.get('category', '')).strip()
     if category and category.lower() != 'all':
@@ -225,6 +278,9 @@ def update_transaction(user_id, tx_id, data):
     if not cleaned:
         return None, 'No valid fields provided for update.', 400
 
+    if 'category' in cleaned and 'user_modified_category' not in cleaned:
+        cleaned['user_modified_category'] = True
+
     cleaned['updated_at'] = utc_now()
     db = get_db()
     updated = db.transactions.find_one_and_update(
@@ -234,6 +290,23 @@ def update_transaction(user_id, tx_id, data):
     )
     if not updated:
         return None, 'Transaction not found.', 404
+    if 'category' in cleaned and updated.get('title'):
+        merchant_key = re.sub(r'[^a-z0-9]+', ' ', updated['title'].lower()).strip()[:80]
+        if merchant_key:
+            db.category_rules.update_one(
+                {'user_id': user_id, 'merchant_key': merchant_key},
+                {
+                    '$set': {
+                        'user_id': user_id,
+                        'merchant_key': merchant_key,
+                        'category': updated['category'],
+                        'tx_type': updated['type'],
+                        'updated_at': cleaned['updated_at'],
+                    },
+                    '$setOnInsert': {'created_at': cleaned['updated_at']},
+                },
+                upsert=True,
+            )
     return serialize_transaction(updated), None, 200
 
 

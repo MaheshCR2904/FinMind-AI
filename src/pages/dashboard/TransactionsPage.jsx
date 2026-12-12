@@ -28,6 +28,7 @@ export default function TransactionsPage() {
   } = useApp();
 
   const [typeFilter, setTypeFilter] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -47,6 +48,7 @@ export default function TransactionsPage() {
     return transactions
       .filter((tx) => {
         if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
+        if (sourceFilter !== 'all' && (tx.source || 'manual') !== sourceFilter) return false;
         if (categoryFilter !== 'All' && tx.category !== categoryFilter) return false;
         if (dateFrom && tx.date < dateFrom) return false;
         if (dateTo && tx.date > dateTo) return false;
@@ -66,7 +68,7 @@ export default function TransactionsPage() {
         if (sortBy === 'amount_asc') return Number(a.amount) - Number(b.amount);
         return a.date < b.date ? 1 : -1;
       });
-  }, [transactions, typeFilter, categoryFilter, dateFrom, dateTo, globalSearch, sortBy]);
+  }, [transactions, typeFilter, sourceFilter, categoryFilter, dateFrom, dateTo, globalSearch, sortBy]);
 
   const totals = useMemo(() => {
     const inflow = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
@@ -117,6 +119,7 @@ export default function TransactionsPage() {
 
   const resetFilters = () => {
     setTypeFilter('all');
+    setSourceFilter('all');
     setCategoryFilter('All');
     setDateFrom('');
     setDateTo('');
@@ -248,9 +251,22 @@ export default function TransactionsPage() {
             onChange={(e) => setTypeFilter(e.target.value)}
             className="h-9 px-3 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 text-xs focus:outline-none focus:border-[#167D5A]"
           >
-            <option value="all">All Types (Income & Expense)</option>
+            <option value="all">All Types</option>
             <option value="expense">Expenses Only</option>
             <option value="income">Income Only</option>
+            <option value="transfer">Transfers Only</option>
+          </select>
+
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            aria-label="Filter by source"
+            className="h-9 px-3 rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F9FC] dark:bg-slate-800 text-xs focus:outline-none focus:border-[#167D5A]"
+          >
+            <option value="all">All Sources</option>
+            <option value="manual">Manual Entry</option>
+            <option value="account_aggregator">Account Aggregator</option>
+            <option value="statement_import">Statement Import</option>
           </select>
 
           <select

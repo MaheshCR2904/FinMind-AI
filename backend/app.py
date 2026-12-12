@@ -9,7 +9,9 @@ from extensions import jwt, limiter
 from routes.ai import ai_bp
 from routes.analytics import analytics_bp
 from routes.auth import auth_bp
+from routes.connections import connections_bp
 from routes.health import health_bp
+from routes.imports import imports_bp
 from routes.profile import profile_bp
 from routes.reports import reports_bp
 from routes.savings_goals import savings_goals_bp
@@ -104,6 +106,8 @@ def create_app(config_class=Config):
     app.register_blueprint(ai_bp, url_prefix='/api/ai')
     app.register_blueprint(analytics_bp, url_prefix='/api/analytics')
     app.register_blueprint(reports_bp, url_prefix='/api/reports')
+    app.register_blueprint(connections_bp, url_prefix='/api/connections')
+    app.register_blueprint(imports_bp, url_prefix='/api/imports')
 
     @app.get('/')
     def root():

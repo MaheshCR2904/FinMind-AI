@@ -41,7 +41,14 @@ export default function TransactionTable({
         <tbody className="divide-y divide-[#E5EAE7]/70 dark:divide-slate-800/80 text-sm">
           {transactions.map((tx) => {
             const isIncome = tx.type === 'income';
+            const isTransfer = tx.type === 'transfer';
             const badgeColor = CATEGORY_COLORS[tx.category] || '#64748B';
+            const sourceLabel =
+              tx.source === 'account_aggregator'
+                ? 'AA Sync'
+                : tx.source === 'statement_import'
+                ? 'Statement'
+                : null;
             return (
               <tr
                 key={tx.id}
@@ -63,9 +70,16 @@ export default function TransactionTable({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium text-[#172B25] dark:text-slate-100 truncate">
-                        {tx.title}
-                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-medium text-[#172B25] dark:text-slate-100 truncate">
+                          {tx.title}
+                        </p>
+                        {sourceLabel && (
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#E4F4EB] dark:bg-emerald-950/60 text-[#167D5A] dark:text-emerald-300">
+                            {sourceLabel}
+                          </span>
+                        )}
+                      </div>
                       {!compact && tx.notes && (
                         <p className="text-xs text-[#64748B] dark:text-slate-400 truncate max-w-[240px]">
                           {tx.notes}
@@ -85,7 +99,7 @@ export default function TransactionTable({
                     }}
                   >
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: badgeColor }} />
-                    {isIncome ? 'Income' : tx.category}
+                    {isIncome ? tx.category || 'Income' : isTransfer ? 'Transfer' : tx.category}
                   </span>
                 </td>
 
@@ -103,10 +117,12 @@ export default function TransactionTable({
                   className={`py-3.5 px-4 text-right font-semibold whitespace-nowrap ${
                     isIncome
                       ? 'text-[#167D5A] dark:text-emerald-400'
+                      : isTransfer
+                      ? 'text-[#64748B]'
                       : 'text-[#172B25] dark:text-slate-100'
                   }`}
                 >
-                  {isIncome ? '+' : '-'}
+                  {isIncome ? '+' : isTransfer ? '' : '-'}
                   {formatMoney(tx.amount)}
                 </td>
 

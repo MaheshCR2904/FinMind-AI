@@ -74,7 +74,7 @@
 
 - **Least-Privilege Database User:** Keep `finmind_app` scoped to `readWrite` on `finmind_ai` only (never Atlas Admin).
 - **Network Access:** Restrict IP Access List to your Python backend's outbound IPs (or VPC peering / PrivateLink); avoid leaving `0.0.0.0/0` unrestricted when static outbound IPs are available.
-- **Indexes:** Verified automatically on startup via `ensure_indexes(db)` in [mongodb.py](file:///d:/FinMind-AI/backend/database/mongodb.py) across `users`, `revoked_tokens`, `password_reset_tokens`, `transactions`, `savings_goals`, `financial_profiles`, `user_settings`, `chat_sessions`, `chat_messages`, `ai_insights`, `financial_alerts`, `forecasts`, `reports`, and `recurring_patterns`.
+- **Indexes:** Verified automatically on startup via `ensure_indexes(db)` in [mongodb.py](file:///d:/FinMind-AI/backend/database/mongodb.py) across `users`, `revoked_tokens`, `password_reset_tokens`, `transactions`, `savings_goals`, `financial_profiles`, `user_settings`, `chat_sessions`, `chat_messages`, `ai_insights`, `financial_alerts`, `forecasts`, `reports`, `recurring_patterns`, `connected_accounts`, `account_consents`, `account_sync_logs`, `statement_import_batches`, and `category_rules`.
 - **Backups & Recovery:** Enable MongoDB Atlas Cloud Backup / Continuous Cloud Backup snapshots in Atlas Cluster settings (M10+ for automated continuous snapshots, or `mongodump` scheduled backups on M0/M2 tiers).
 
 ---
@@ -88,10 +88,38 @@
 | **Financial Data** | `GET/POST /api/transactions`, `GET/PUT/DELETE /api/transactions/<id>`, `GET/POST /api/savings-goals`, `GET/PUT/DELETE /api/savings-goals/<id>`, `GET/PUT /api/profile`, `GET/PUT /api/settings` | JWT |
 | **AI Intelligence** | `GET /api/ai/status`, `POST /api/ai/analyze-finances`, `GET /api/ai/insights`, `POST /api/ai/budget-recommendations`, `POST /api/ai/chat`, `GET /api/ai/chat/history`, `DELETE /api/ai/chat/history/<id>`, `POST /api/ai/categorize-expense`, `GET /api/ai/financial-health`, `GET /api/ai/alerts`, `PUT /api/ai/alerts/<id>/read`, `GET /api/ai/forecasts` | JWT |
 | **Analytics & Reports** | `GET /api/analytics/overview`, `GET /api/analytics/income-expenses`, `GET /api/analytics/categories`, `GET /api/analytics/trends`, `GET /api/analytics/comparisons`, `GET /api/analytics/spending-patterns`, `POST /api/analytics/simulate`, `GET /api/analytics/recurring-expenses`, `PUT /api/analytics/recurring-expenses/<key>/status`, `POST /api/analytics/ai-explanation`, `GET /api/reports`, `POST /api/reports/generate`, `GET /api/reports/<id>/download?format=pdf\|csv` | JWT |
+| **FinMind Connect (AA & Imports)** | `GET /api/connections`, `POST /api/connections/initialize`, `GET /api/connections/status`, `POST /api/connections/callback`, `DELETE /api/connections/<account_id>`, `GET /api/connections/consents`, `GET /api/connections/consents/<consent_id>`, `POST /api/connections/consents/<consent_id>/revoke`, `POST /api/connections/sync`, `GET /api/connections/sync-history`, `GET /api/connections/sync-status`, `POST /api/imports/statements`, `GET /api/imports`, `GET /api/imports/<import_id>`, `POST /api/imports/<import_id>/confirm`, `DELETE /api/imports/<import_id>` | JWT / Signed Webhook |
 
 ---
 
-## 7. Troubleshooting
+## 7. Account Aggregator (RBI AA) Partner Onboarding Guide
+
+FinMind Connect (`backend/integrations/account_aggregator/`) ships in **`sandbox`** mode by default and **explicitly blocks live production AA data access** (`HTTP 503 AA_PRODUCTION_NOT_AUTHORIZED`) until an authorized RBI Financial Information User (FIU) & Technical Service Provider (TSP) partnership is onboarded.
+
+### Regulatory & Compliance Prerequisites
+1. **RBI FIU Eligibility:** Only RBI-regulated entities (or partnered entities operating under a compliant Sahamati-certified FIU/TSP arrangement such as Setu, Finvu, OneMoney, or CAMSfinserv) may access live Financial Information Provider (FIP) bank data via Account Aggregator.
+2. **Prohibited Practices:** Never scrape consumer payment apps (PhonePe, Google Pay, Paytm) or bank portals, and never request or store UPI PINs, banking passwords, or OTPs.
+3. **Consent Governance:** Live consents must record ReBIT-compliant purpose codes, date ranges, FI types, expiry timestamps, and immediate revocation handling.
+
+### Activating Production AA Provider
+1. Complete onboarding, VAPT/ReBIT compliance audit, and sandbox certification with an RBI-licensed AA/TSP partner.
+2. Implement the partner's signed ReBIT consent, FI request, and fetch endpoints in [production_provider.py](file:///d:/FinMind-AI/backend/integrations/account_aggregator/production_provider.py).
+3. Configure these server-side environment variables in your production backend (never commit them or expose them to React):
+   - `AA_PROVIDER_MODE=production`
+   - `AA_PRODUCTION_ENABLED=true`
+   - `AA_FIU_ELIGIBILITY_VERIFIED=true`
+   - `AA_PARTNER_NAME=<certified partner name>`
+   - `AA_FIU_ID=<registered FIU ID>`
+   - `AA_CLIENT_ID=<partner client ID>`
+   - `AA_CLIENT_SECRET=<partner client secret>`
+   - `AA_API_BASE_URL=<partner production API URL>`
+   - `AA_WEBHOOK_SECRET=<HMAC-SHA256 webhook verification secret>`
+   - `STATEMENT_MAX_FILE_BYTES=10485760`
+4. Configure your AA partner webhook URL to call `POST /api/connections/callback` with HMAC-SHA256 signature headers verified by `ProductionAAProvider.verify_callback()`.
+
+---
+
+## 8. Troubleshooting
 
 - **Browser `Network Error` on Login/Signup:** Backend is unreachable or `VITE_API_BASE_URL` points to `127.0.0.1` instead of your live HTTPS backend URL. Rebuild frontend after updating `VITE_API_BASE_URL`.
 - **CORS Blocked Error:** `CORS_ORIGINS` on backend does not exactly match the frontend origin (check trailing slashes and `https://` vs `http://`).

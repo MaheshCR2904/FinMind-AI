@@ -63,6 +63,41 @@ def ensure_indexes(db):
             name='uniq_recurring_user_key',
         )
 
+        # Phase 7 FinMind Connect collections & indexes
+        db.transactions.create_index(
+            [('user_id', ASCENDING), ('source', ASCENDING), ('date', DESCENDING)],
+            name='idx_tx_user_source_date',
+        )
+        db.transactions.create_index(
+            [('user_id', ASCENDING), ('external_transaction_id', ASCENDING)],
+            name='idx_tx_user_ext_id',
+        )
+        db.connected_accounts.create_index(
+            [('user_id', ASCENDING), ('created_at', DESCENDING)],
+            name='idx_conn_user_created',
+        )
+        db.account_consents.create_index(
+            [('user_id', ASCENDING), ('created_at', DESCENDING)],
+            name='idx_consent_user_created',
+        )
+        db.account_consents.create_index(
+            [('provider_consent_id', ASCENDING)],
+            name='idx_consent_provider_id',
+        )
+        db.account_sync_logs.create_index(
+            [('user_id', ASCENDING), ('started_at', DESCENDING)],
+            name='idx_sync_logs_user_started',
+        )
+        db.statement_import_batches.create_index(
+            [('user_id', ASCENDING), ('created_at', DESCENDING)],
+            name='idx_import_batches_user_created',
+        )
+        db.category_rules.create_index(
+            [('user_id', ASCENDING), ('merchant_key', ASCENDING)],
+            unique=True,
+            name='uniq_category_rules_user_merchant',
+        )
+
         _indexes_ready = True
         return True
     except PyMongoError as exc:

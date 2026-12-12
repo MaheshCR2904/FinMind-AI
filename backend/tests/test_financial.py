@@ -144,6 +144,11 @@ class FakeDatabase:
         self.forecasts = FakeCollection()
         self.reports = FakeCollection()
         self.recurring_patterns = FakeCollection()
+        self.connected_accounts = FakeCollection()
+        self.account_consents = FakeCollection()
+        self.account_sync_logs = FakeCollection()
+        self.statement_import_batches = FakeCollection()
+        self.category_rules = FakeCollection()
 
 
 class TestConfig(Config):

@@ -81,6 +81,18 @@ class Config:
     AI_TIMEOUT_SECONDS = _parse_int(os.getenv('AI_TIMEOUT_SECONDS'), 20)
     AI_MAX_TOKENS = _parse_int(os.getenv('AI_MAX_TOKENS'), 900)
 
+    # Phase 7 FinMind Connect (Account Aggregator & Statement Import)
+    AA_PROVIDER_MODE = os.getenv('AA_PROVIDER_MODE', 'sandbox').strip().lower() or 'sandbox'
+    AA_PARTNER_NAME = os.getenv('AA_PARTNER_NAME', '').strip()
+    AA_FIU_ID = os.getenv('AA_FIU_ID', '').strip()
+    AA_CLIENT_ID = os.getenv('AA_CLIENT_ID', '').strip()
+    AA_CLIENT_SECRET = os.getenv('AA_CLIENT_SECRET', '').strip()
+    AA_API_BASE_URL = os.getenv('AA_API_BASE_URL', '').strip()
+    AA_WEBHOOK_SECRET = os.getenv('AA_WEBHOOK_SECRET', '').strip()
+    AA_PRODUCTION_ENABLED = _parse_bool(os.getenv('AA_PRODUCTION_ENABLED'), default=False)
+    AA_FIU_ELIGIBILITY_VERIFIED = _parse_bool(os.getenv('AA_FIU_ELIGIBILITY_VERIFIED'), default=False)
+    STATEMENT_MAX_FILE_BYTES = _parse_int(os.getenv('STATEMENT_MAX_FILE_BYTES'), 5 * 1024 * 1024)
+
 
 def validate_environment(app):
     """

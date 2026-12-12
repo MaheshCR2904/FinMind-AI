@@ -21,6 +21,7 @@ const ReportsPage = lazy(() => import('./pages/dashboard/ReportsPage'));
 const AnalyticsPage = lazy(() => import('./pages/dashboard/AnalyticsPage'));
 const SpendingPatternsPage = lazy(() => import('./pages/dashboard/SpendingPatternsPage'));
 const ComparisonsPage = lazy(() => import('./pages/dashboard/ComparisonsPage'));
+const ConnectedAccountsPage = lazy(() => import('./pages/dashboard/ConnectedAccountsPage'));
 const SettingsPage = lazy(() => import('./pages/dashboard/SettingsPage'));
 
 function RouteLoader() {
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="patterns" element={<SpendingPatternsPage />} />
               <Route path="comparisons" element={<ComparisonsPage />} />
+              <Route path="connected-accounts" element={<ConnectedAccountsPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

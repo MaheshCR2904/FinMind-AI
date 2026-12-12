@@ -431,6 +431,13 @@ export function AppProvider({ children }) {
     }
   };
 
+  const reloadTransactionsAndAi = async () => {
+    if (!USE_LIVE_BACKEND || !isAuthenticated) return;
+    const txList = await transactionService.list(user?.id);
+    setTransactions(txList);
+    refreshAiIntelligence().catch(() => {});
+  };
+
   const markAiAlertRead = async (alertId) => {
     if (!USE_LIVE_BACKEND || !isAuthenticated) return;
     const updated = await aiService.markAlertRead(alertId);
@@ -640,6 +647,7 @@ export function AppProvider({ children }) {
     aiProviderStatus,
     loadingAi,
     refreshAiIntelligence,
+    reloadTransactionsAndAi,
     markAiAlertRead,
     upcomingPayments,
     setUpcomingPayments,

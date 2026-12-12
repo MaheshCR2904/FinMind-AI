@@ -20,6 +20,7 @@ import SettingsPage from '../pages/dashboard/SettingsPage';
 import AnalyticsPage from '../pages/dashboard/AnalyticsPage';
 import SpendingPatternsPage from '../pages/dashboard/SpendingPatternsPage';
 import ComparisonsPage from '../pages/dashboard/ComparisonsPage';
+import ConnectedAccountsPage from '../pages/dashboard/ConnectedAccountsPage';
 
 function renderAtRoute(initialEntry, { authenticated = true } = {}) {
   if (authenticated) {
@@ -62,6 +63,7 @@ function renderAtRoute(initialEntry, { authenticated = true } = {}) {
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="patterns" element={<SpendingPatternsPage />} />
             <Route path="comparisons" element={<ComparisonsPage />} />
+            <Route path="connected-accounts" element={<ConnectedAccountsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
@@ -202,6 +204,7 @@ describe('FinMind AI Screens Integration', () => {
       { path: '/dashboard/analytics', text: /Advanced Financial Analytics/i },
       { path: '/dashboard/patterns', text: /Spending Pattern & Recurring Intelligence/i },
       { path: '/dashboard/comparisons', text: /Financial Comparison Engine/i },
+      { path: '/dashboard/connected-accounts', text: /RBI Account Aggregator Compliance/i },
     ];
 
     for (const r of phase5Routes) {

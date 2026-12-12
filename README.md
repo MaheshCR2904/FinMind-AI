@@ -6,7 +6,7 @@ FinMind AI is a full-stack personal financial intelligence platform combining a 
 
 ---
 
-## Implemented Capabilities (Phases 1–6)
+## Implemented Capabilities (Phases 1–7)
 
 | Module | Routes / Scope | Key Features |
 | :--- | :--- | :--- |
@@ -15,6 +15,7 @@ FinMind AI is a full-stack personal financial intelligence platform combining a 
 | **AI Intelligence (Phase 4)** | `/dashboard/budget`, `/dashboard/assistant`, `/dashboard/forecast`, `/api/ai/*` | Configurable OpenAI/Gemini/compatible LLM gateway with PII stripping, AI financial analyzer, adaptive budget recommendations, MongoDB-persisted AI chat history, smart expense categorization, explainable 0–100 financial health score, deduplicated smart alerts, and forecasting. |
 | **Advanced Analytics & Reports (Phase 5)** | `/dashboard/analytics`, `/dashboard/patterns`, `/dashboard/comparisons`, `/dashboard/simulator`, `/dashboard/reports`, `/api/analytics/*`, `/api/reports/*` | Multi-period analytics charts, behavioral spending patterns, recurring expense detection with confirm/dismiss status, What-If simulator (6M/12M non-mutating projections), period comparison engine, AI report Q&A, and server-side PDF/CSV report exports. |
 | **Production Readiness (Phase 6)** | [vercel.json](vercel.json), [wsgi.py](backend/wsgi.py), [gunicorn.conf.py](backend/gunicorn.conf.py), [render.yaml](render.yaml), [DEPLOYMENT.md](DEPLOYMENT.md) | `React.lazy` route splitting + Vite `manualChunks`, React `ErrorBoundary`, WSGI server configs (`gunicorn` / `waitress`), MongoDB connection pooling, security response headers, and structured logging. |
+| **FinMind Connect (Phase 7)** | `/dashboard/connected-accounts`, `/api/connections/*`, `/api/imports/*` | Regulatory-gated RBI Account Aggregator provider abstraction (`sandbox` simulated vs. gated `production`), explicit consent lifecycle & revocation, idempotent transaction sync with transfer detection & category learning, plus PDF/CSV bank statement parser with editable preview and deduplication. |
 
 ---
 

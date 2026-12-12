@@ -34,6 +34,10 @@ class FakeCursor:
         self._docs = self._docs[:n]
         return self
 
+    def skip(self, n):
+        self._docs = self._docs[n:]
+        return self
+
     def __iter__(self):
         return iter(self._docs)
 
@@ -145,6 +149,11 @@ class FakeDatabase:
         self.forecasts = FakeCollection()
         self.reports = FakeCollection()
         self.recurring_patterns = FakeCollection()
+        self.connected_accounts = FakeCollection()
+        self.account_consents = FakeCollection()
+        self.account_sync_logs = FakeCollection()
+        self.statement_import_batches = FakeCollection()
+        self.category_rules = FakeCollection()
 
 
 class TestConfig(Config):

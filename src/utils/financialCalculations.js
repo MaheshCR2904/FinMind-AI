@@ -1,6 +1,7 @@
 export const INCOME_CATEGORIES = [
   'Salary',
   'Freelancing',
+  'Freelance Income',
   'Business',
   'Investments',
   'Other Income',
@@ -9,12 +10,17 @@ export const INCOME_CATEGORIES = [
 
 export const EXPENSE_CATEGORIES = [
   'Food',
+  'Food and Dining',
+  'Groceries',
   'Transportation',
   'Travel',
   'Shopping',
   'Education',
   'Rent',
+  'Housing',
   'Bills',
+  'Bills and Utilities',
+  'Subscriptions',
   'Healthcare',
   'Entertainment',
   'Savings',
@@ -22,22 +28,31 @@ export const EXPENSE_CATEGORIES = [
   'Other',
 ];
 
+export const TRANSFER_CATEGORIES = ['Transfers'];
+
 export const CATEGORY_COLORS = {
   Salary: '#167D5A',
   Freelancing: '#0EA5E9',
+  'Freelance Income': '#0EA5E9',
   Business: '#6366F1',
   Investments: '#10B981',
   'Other Income': '#64748B',
   Food: '#167D5A',
+  'Food and Dining': '#167D5A',
+  Groceries: '#059669',
   Transportation: '#0284C7',
   Travel: '#0EA5E9',
   Shopping: '#F59E0B',
   Education: '#6366F1',
   Rent: '#172B25',
+  Housing: '#172B25',
   Bills: '#8B5CF6',
+  'Bills and Utilities': '#8B5CF6',
+  Subscriptions: '#A855F7',
   Healthcare: '#EF4444',
   Entertainment: '#EC4899',
   Savings: '#10B981',
+  Transfers: '#64748B',
   'Other Expenses': '#64748B',
   Other: '#64748B',
 };
